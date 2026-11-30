@@ -1,12 +1,12 @@
 import {
   BookOpenText, CalendarDays, ChartNoAxesCombined,
-  LayoutDashboard, Settings2, Sparkles, Ticket,
+  LayoutDashboard, Settings2, Sparkles, Ticket, ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 
 export type ModuleKey =
   | 'today' | 'week' | 'ticketsystem'
-  | 'wiki' | 'ai' | 'reports' | 'settings';
+  | 'wiki' | 'ai' | 'reports' | 'settings' | 'anonymizer';
 
 export type NavigationEntry = {
   key: ModuleKey;
@@ -23,6 +23,7 @@ export const navigation: NavigationEntry[] = [
   { key: 'ticketsystem', label: 'Ticketsystem', path: '/ticket-system', icon: Ticket, phase: 6, description: 'Die Znuny-Weboberfläche im geschützten Plenaro-Webzugang.' },
   { key: 'wiki', label: 'Wissensdatenbank', path: '/wiki', icon: BookOpenText, phase: 7, description: 'Wiki-Inhalte und angebundene Wissensquellen durchsuchen.' },
   { key: 'ai', label: 'KI-Assistent', path: '/ai', icon: Sparkles, phase: 7, description: 'Aufgaben und Wissen mit KI-Unterstützung bearbeiten.' },
+  { key: 'anonymizer', label: 'Anonymisierung', path: '/anonymizer', icon: ShieldCheck, phase: 7, description: 'Texte vor KI-Nutzung lokal pseudonymisieren und anschließend wiederherstellen.' },
   { key: 'reports', label: 'Berichte', path: '/reports', icon: ChartNoAxesCombined, phase: 5, description: 'Aufgabenzeiten und Monatsberichte auswerten und exportieren.' },
   { key: 'settings', label: 'Einstellungen', path: '/settings', icon: Settings2, phase: 3, description: 'Benutzer, Integrationen und persönliche Einstellungen.' },
 ];
@@ -34,5 +35,6 @@ export const moduleIcons: Record<ModuleKey, LucideIcon> = {
   wiki: BookOpenText,
   ai: Sparkles,
   reports: ChartNoAxesCombined,
+  anonymizer: ShieldCheck,
   settings: Settings2,
 };

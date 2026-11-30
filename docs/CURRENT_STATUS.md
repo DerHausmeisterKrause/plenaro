@@ -1,3 +1,13 @@
+## 30.11.2026 – Phase 7/7: Lokale Text-Pseudonymisierung
+
+- [x] Eigenen Reiter unter Tools & Verwaltung; WPF KI-/Textwerkzeuge als Referenz geprüft, keine direkte alte Anonymisierungsfunktion gefunden.
+- [x] Zwei Textfelder, reversible Zuordnungen im Browser-RAM, wiederholte Werte stabil, Kopieren, Löschen und manuelle Begriffe. IPv4-Dokumentationsnetze, IPv6-Dokumentationsbereich, .invalid-Domains, E-Mail, Namensheuristik.
+- [x] Globale Literalbegriffe in vorhandener system_settings-Tabelle, Admin-Schreibrecht mit CSRF; Lesezugriff für angemeldete Benutzer. Keine Text- oder Zuordnungs-API.
+- [x] Roundtrip-Vertragstests. Keine neue Migration, keine Container oder externe KI.
+- [ ] CI und produktive Abnahme. Namenserkennung bleibt heuristisch; lokale NER, weitere sensible Datentypen und optional verschlüsselter Export als spätere Erweiterung prüfen.
+
+---
+
 ## 30.11.2026 – Phase 7/7: Znuny-Lesezugriffe reduzieren, Berechtigungen erhalten
 
 - [x] Zentrale Tickets, Artikelcache, Anhänge, Agenten und Buchungsfelder sind bereits zentral bevorzugt; Kompatibilitätsfallback ohne konfigurierte zentrale Zugangsdaten bleibt erhalten.
