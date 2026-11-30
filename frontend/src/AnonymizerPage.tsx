@@ -29,6 +29,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   const [global,setGlobal]=useState<string[]|null>(null);
   const [names,setNames]=useState(true);
   const [count,setCount]=useState(0);
+  const [opened,setOpened]=useState(false);
   const [mode,setMode]=useState<'mask'|'restore'>('mask');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -62,7 +63,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   }
   function reset(){
     if((count||input||output)&&!window.confirm('Alle Texte und Zuordnungen unwiderruflich löschen?'))return;
-    engine.clear();setInput('');setOutput('');setPersonal('');setCount(0);setError('');setNotice('');setMode('mask');
+    engine.clear();setOpened(false);setInput('');setOutput('');setPersonal('');setCount(0);setError('');setNotice('');setMode('mask');
   }
   if(!active)return null;
   return <div className="page">
@@ -101,8 +102,8 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
       </div>
       {error&&<p role="alert" className="um-feedback failure">{error}</p>}
       {notice&&<p role="status" className="um-feedback success">{notice}</p>}
-      {count>0&&<details><summary>Lokale Zuordnungen kontrollieren ({count})</summary>
-        <div className="anonymizer-map">{engine.entries.map(row=><div key={row.alias}><code>{row.original}</code><span>→</span><code>{row.alias}</code></div>)}</div>
+      {count>0&&<details open={opened} onToggle={e=>setOpened(e.currentTarget.open)}><summary>Lokale Zuordnungen kontrollieren ({count})</summary>
+        {opened&&<div className="anonymizer-map">{engine.entries.map(row=><div key={row.alias}><code>{row.original}</code><span>→</span><code>{row.alias}</code></div>)}</div>}
       </details>}
     </section>
   </div>;

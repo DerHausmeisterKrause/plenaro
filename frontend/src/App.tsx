@@ -174,7 +174,7 @@ function ModuleTile({ item }: { item: NavigationEntry }) {
       <div className="tile-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></div>
       <div className="tile-details">
         <strong>{item.label}</strong>
-        <span>{['today', 'week', 'ticketsystem', 'reports'].includes(item.key) ? 'Bereit · Persönlicher Arbeitsbereich' : `In Vorbereitung · Phase ${item.phase}`}</span>
+        <span>{['today', 'week', 'ticketsystem', 'reports', 'anonymizer'].includes(item.key) ? 'Bereit · Persönlicher Arbeitsbereich' : `In Vorbereitung · Phase ${item.phase}`}</span>
       </div>
       <ArrowUpRight className="tile-arrow" size={18} aria-hidden="true" />
     </Link>

@@ -12,6 +12,14 @@ describe('local reversible pseudonyms',()=>{
     expect(engine.anonymize(masked,[])).toBe(masked);
     expect(engine.entries.find(x=>x.kind==='email')?.alias).toContain(engine.entries.find(x=>x.kind==='domain')?.alias);
   });
+  it('masks the full name after a title and IPv6 with trailing punctuation',()=>{
+    const engine=new LocalAnonymizer();
+    const text='Herr Max Mustermann, Frau Anna Müller; fe80::1%eth0.';
+    const masked=engine.anonymize(text,[]);
+    expect(masked).not.toContain('Mustermann');expect(masked).not.toContain('Müller');
+    expect(masked).not.toContain('eth0');
+    expect(engine.restore(masked)).toBe(text);
+  });
   it('preserves distinct literal spelling and does not interpret regex syntax',()=>{
     const engine=new LocalAnonymizer();
     const text='ACME acme ACME2 a+b aab';

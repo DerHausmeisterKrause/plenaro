@@ -5,16 +5,16 @@ export type Association={original:string;alias:string;kind:Kind};
 type Span={start:number;end:number;kind:Kind;value:string};
 const escapeRegex=(v:string)=>v.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
 const ipv4=/\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
-const ipv6=/(?<![\p{L}\p{N}:])(?:[0-9a-f]{0,4}:){2,}[0-9a-f:.]*(?![\p{L}\p{N}:])/giu;
+const ipv6=/(?<![\p{L}\p{N}:])(?:[0-9a-f]{0,4}:){2,}[0-9a-f:.]*(?:%[\p{L}\p{N}_-]+)?(?![\p{L}\p{N}:])/giu;
 const label='[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?';
 const domainPattern='(?:'+label+'\\.)+[\\p{L}][\\p{L}\\p{N}-]{1,62}';
 const email=new RegExp('[\\p{L}\\p{N}._%+!#$&*\\x27/=?^_\\x60{|}~-]+@'+domainPattern,'giu');
 const domain=new RegExp('(?<![\\p{L}\\p{N}_.-])'+domainPattern+'(?![\\p{L}\\p{N}_-])','giu');
 const namePart='\\p{Lu}[\\p{Ll}\\p{M}]{1,}(?:[-\\x27]\\p{Lu}[\\p{Ll}\\p{M}]+)*';
 const names=new RegExp('(?<![\\p{L}\\p{N}_])'+namePart+'[ \\t]+'+namePart+'(?![\\p{L}\\p{N}_])','gu');
-const titled=new RegExp('(?:\\b(?:Herrn?|Frau|Dr\\.|Prof\\.|Mr\\.|Ms\\.|Mrs\\.)[ \\t]+)('+namePart+')(?![\\p{L}\\p{N}_])','gu');
+const titled=new RegExp('(?:\\b(?:Herrn?|Frau|Dr\\.|Prof\\.|Mr\\.|Ms\\.|Mrs\\.)[ \\t]+)('+namePart+'(?:[ \\t]+'+namePart+')?)(?![\\p{L}\\p{N}_])','gu');
 function valid4(s:string){return s.split('.').every(n=>Number(n)<=255);}
-function valid6(s:string){try{return s.includes(':')&&new URL('http://['+s+']/').hostname.startsWith('[');}catch{return false;}}
+function valid6(s:string){try{return s.includes(':')&&new URL('http://['+s.split('%')[0]+']/').hostname.startsWith('[');}catch{return false;}}
 function termsRegex(terms:string[]){
   const values=[...new Set(terms.map(x=>x.trim()).filter(Boolean))].sort((a,b)=>b.length-a.length);
   return values.length?new RegExp('(?<![\\p{L}\\p{N}_])(?:'+values.map(escapeRegex).join('|')+')(?![\\p{L}\\p{N}_])','giu'):null;
@@ -59,7 +59,9 @@ export class LocalAnonymizer{
     const candidates:Span[]=[];
     const add=(regex:RegExp,kind:Kind,check:(s:string)=>boolean=()=>true,group=0)=>{
       for(const m of source.matchAll(regex)){
-        const value=m[group];if(!value||!check(value))continue;
+        const raw=m[group];
+        const value=kind==='ipv6'?raw?.replace(/\.+$/,''):raw;
+        if(!value||!check(value))continue;
         const start=m.index!+(group?m[0].lastIndexOf(value):0);
         candidates.push({start,end:start+value.length,value,kind});
       }
@@ -84,8 +86,14 @@ export class LocalAnonymizer{
     return output+source.slice(offset);
   }
   private aliasRegex(){
-    const values=[...this.aliases.values()].map(x=>x.alias).sort((a,b)=>b.length-a.length);
-    return values.length?new RegExp('(?<![\\p{L}\\p{N}_-])(?:'+values.map(escapeRegex).join('|')+')(?![\\p{L}\\p{N}_-]|\\.\\d)','giu'):null;
+    const entries=[...this.aliases.values()].sort((a,b)=>b.alias.length-a.alias.length);
+    const patterns=entries.map(x=>{
+      const token=escapeRegex(x.alias);
+      if(x.kind==='ipv6')return '(?<![\\p{L}\\p{N}:])'+token+'(?![\\p{L}\\p{N}:])';
+      if(x.kind==='ipv4')return '(?<![\\p{L}\\p{N}.])'+token+'(?![\\p{L}\\p{N}]|\\.\\d)';
+      return '(?<![\\p{L}\\p{N}_-])'+token+'(?![\\p{L}\\p{N}_-])';
+    });
+    return patterns.length?new RegExp(patterns.join('|'),'giu'):null;
   }
   restore(source:string):string{
     if(source.length>MAX_TEXT)throw new Error('Text zu lang.');
