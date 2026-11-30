@@ -1,3 +1,13 @@
+## 30.11.2026 – Phase 7/7: Ticketabschluss ohne Antwortmail
+
+- [x] WPF TaskDetailPanel, TicketSystemService und Abschluss-Vertragstests als Referenz geprüft.
+- [x] Neben Erledigt die Aktion Erledigt ohne Benachrichtigung ergänzt. Nutzt bestehende autorisierte Statusroute; keine Antwortvorlage, kein Article, keine E-Mail an den Kunden durch Plenaro.
+- [x] Normale Antwort mit Abschluss und Wiederöffnen bleiben unverändert. Während einer offenen Antwort bzw. laufenden Statusänderung keine konkurrierende Abschlussaktion.
+- [x] Frontend- und TicketUpdate-Vertragstests ergänzt. Unabhängige Znuny-Ereignisbenachrichtigungen bleiben unverändert konfiguriert.
+- [ ] CI und produktiver Abschluss eines Testtickets; kein Datenbank- oder Konfigurationswechsel erforderlich.
+
+---
+
 ## 27.11.2026 – Phase 7/7: ATOSS-Login-Iframe
 
 - [x] Live-Log: Shared-DOM-Opt-in aktiv und einmalige Injektion gemeldet, weitere HTML-Dokumente geladen; tatsächliche Felderkennung/Anmeldung nicht nachgewiesen.

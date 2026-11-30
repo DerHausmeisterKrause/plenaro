@@ -37,9 +37,11 @@ function selectedArticleId(articles:ZnunyArticle[],unread:string[],previous=''){
   return ordered.find(a=>unread.includes(a.id))?.id??ordered[0]?.id??'';
 }
 
-export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onClosed,onReadChange}:{
+export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onClosed,onReadChange,
+  stateChanging=false,onActivityChange}:{
   ticketId:string;closed:boolean;closeRequest?:number;
   onClosed?:()=>void;onReadChange?:()=>void;
+  stateChanging?:boolean;onActivityChange?:(active:boolean)=>void;
 }) {
   const [opened,setOpened]=useState(true);
   const [preview,setPreview]=useState<{ticket:string;article:string;file:ZnunyAttachment}|null>(null);
@@ -60,6 +62,11 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
   const [loaded,setLoaded]=useState(false);
   const [fetchedAt,setFetchedAt]=useState('');
   const [stale,setStale]=useState(false);
+  // Do not allow a status-only close and an outgoing reply to race.
+  useEffect(()=>{
+    onActivityChange?.(busy||replying);
+    return()=>onActivityChange?.(false);
+  },[busy,replying,onActivityChange]);
   async function reload(refresh=false){
     setBusy(true);setError('');
     try{
@@ -137,7 +144,7 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
     return ()=>{active=false;};
   },[ticketId,selectedId,articles,htmlMail]);
   async function beginReply(close:boolean){
-    if(busy||closed)return;
+    if(busy||closed||stateChanging)return;
     // The backend validates the actual recipient against Znuny. Do not
     // prevent composing merely because TicketGet omits SenderType/Channel,
     // or the customer address is available only via CustomerUserID.
@@ -169,7 +176,7 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
   },[closeRequest]);
   async function submit(e:FormEvent){
     e.preventDefault();
-    if(busy||!reply.trim())return;
+    if(busy||closed||stateChanging||!reply.trim())return;
     if(!window.confirm('Diese Antwort wird als E-Mail über Znuny an den Kunden versendet. Fortfahren?'))return;
     setBusy(true);setError('');setNotice('');
     try{
@@ -273,11 +280,11 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
           </p>
         </section>}
         {!closed&&!replying&&<button type="button" className="button button-secondary"
-          onClick={()=>void beginReply(false)}>Antworten</button>}
+          disabled={busy||stateChanging} onClick={()=>void beginReply(false)}>Antworten</button>}
       </article>}
       {!closed&&loaded&&articles.length===0&&!replying&&
         <button type="button" className="button button-secondary"
-          onClick={()=>void beginReply(false)}>Antworten</button>}
+          disabled={busy||stateChanging} onClick={()=>void beginReply(false)}>Antworten</button>}
       {replying&&!closed&&<form className="um-form" onSubmit={e=>void submit(e)}>
         <h4>{closeMode?'Antwort senden und Ticket schließen':'Antwort schreiben'}</h4>
         {templateWarning&&<p role="alert" className="um-feedback failure">{templateWarning}</p>}
@@ -290,7 +297,7 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
           required value={reply} onChange={e=>setReply(e.target.value)}/>
         <div className="classic-wpf-actions">
           <button type="submit" className="button button-primary"
-            disabled={busy||!reply.trim()}><Send size={14}/>
+            disabled={busy||stateChanging||!reply.trim()}><Send size={14}/>
             {closeMode?'Antwort senden & schließen':'Antwort senden'}</button>
           <button type="button" className="button button-secondary"
             disabled={busy} onClick={()=>{setReplying(false);setCloseMode(false);

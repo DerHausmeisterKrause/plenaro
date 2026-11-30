@@ -1467,6 +1467,20 @@ Assert(closeResult.Confirmed &&
     closeResult.Sent!.Value.GetProperty("Ticket").GetProperty("State")
         .GetString()=="closed successful",
     "answer + close in one TicketUpdate");
+var stateOnlyBuilder=typeof(ZnunyTicketRemoteEndpoints).GetMethod(
+    "BuildStateOnlyUpdate",BindingFlags.Static|BindingFlags.NonPublic)!;
+foreach(var closeOnly in new[]{true,false}){
+    var stateOnly=(Dictionary<string,object>)stateOnlyBuilder.Invoke(null,new object[]{closeOnly})!;
+    var stateOnlyResult=await SendWrite("{\"Success\":1}",200,stateOnly);
+    var stateOnlySent=stateOnlyResult.Sent!.Value;
+    Assert(stateOnlyResult.Confirmed&&
+        stateOnlySent.GetProperty("Ticket").GetProperty("State").GetString()==
+            (closeOnly?"closed successful":"open")&&
+        !stateOnlySent.TryGetProperty("Article",out _)&&
+        !stateOnlySent.TryGetProperty("ArticleSend",out _)&&
+        !stateOnlySent.TryGetProperty("To",out _),
+        "status-only close/reopen sends no article or recipient");
+}
 var booking=new Dictionary<string,object>{
     ["Article"]=new Dictionary<string,object>{
         ["Subject"]="TaskTool Zeitbuchung",["Body"]="Prüfung",
