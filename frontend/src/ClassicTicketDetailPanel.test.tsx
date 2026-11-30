@@ -34,7 +34,7 @@ describe('Ticket completion actions',()=>{
   it('normal Erledigt opens the close reply flow without changing state directly',async()=>{
     mount();
     await waitFor(()=>expect(screen.getByLabelText('Beschreibung')).not.toHaveProperty('disabled',true));
-    fireEvent.click(screen.getByRole('button',{name:'Erledigt',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Erledigt'}));
     expect(screen.getByText('Close reply request: 1')).toBeTruthy();
     expect(mocks.changeZnunyTicketState).not.toHaveBeenCalled();
   });
@@ -67,7 +67,7 @@ describe('Ticket completion actions',()=>{
   it('closed tickets offer reopening instead of either completion action',async()=>{
     mount({...ticket,state:'closed successful',stateType:'closed'});
     await waitFor(()=>expect(screen.getByLabelText('Beschreibung')).not.toHaveProperty('disabled',true));
-    expect(screen.queryByRole('button',{name:'Erledigt',exact:true})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Erledigt'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Erledigt ohne Benachrichtigung'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Zurück zu Aktuell'}));
     await waitFor(()=>expect(mocks.changeZnunyTicketState).toHaveBeenCalledWith('77',false));

@@ -154,7 +154,7 @@ export function ClassicTicketDetailPanel({ticket,onChanged,detailsExpanded=false
             {stateBusy?'Schließe Ticket …':'Erledigt ohne Benachrichtigung'}</button>
         </>}
         {closed&&<button type="button" className="button button-secondary"
-          disabled={stateBusy||saving} onClick={()=>void changeState(false)}>
+          disabled={stateBusy||saving||conversationBusy} onClick={()=>void changeState(false)}>
           {stateBusy?'Ändere Status …':'Zurück zu Aktuell'}</button>}
       </div>
       {error&&<p role="alert" className="um-feedback failure">{error}</p>}
