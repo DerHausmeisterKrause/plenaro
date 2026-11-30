@@ -16,7 +16,20 @@ public sealed class ZnunyTicketVisibility(
     IConfiguration config, SecretVault vault, ZnunyReader reader)
 {
     private sealed record QueueSnapshot(DateTimeOffset ValidUntil,
-        IReadOnlySet<string> Queues);
+        IReadOnlySet<string> Queues,
+        IReadOnlyDictionary<(string Queue,string TicketId),DateTimeOffset> Denials);
+    // Only definitive TicketGet.AccessDenied responses are suppressed.
+    // Never extend a positive grant, and never treat timeout/auth failures as
+    // permission denial. Exact sample ID + queue prevents reusing an old
+    // rejection for a different ticket.
+    public static TimeSpan DenialLifetime=>TimeSpan.FromMinutes(5);
+    public static bool IsDefiniteDenial(ZnunyReader.RemoteFailure error)=>
+        error.DefinitivelyRejected &&
+        string.Equals(error.RemoteCode,"TicketGet.AccessDenied",StringComparison.Ordinal);
+    public static bool SuppressDeniedProbe(
+        IReadOnlyDictionary<(string Queue,string TicketId),DateTimeOffset> denials,
+        string queue,string ticketId,DateTimeOffset now)=>
+        denials.TryGetValue((queue,ticketId),out var expiry)&&expiry>now;
     private readonly ConcurrentDictionary<Guid,QueueSnapshot> _queues=new();
     private readonly ConcurrentDictionary<Guid,SemaphoreSlim> _locks=new();
     private static readonly TimeSpan Lifetime=TimeSpan.FromSeconds(60);
@@ -90,8 +103,14 @@ public sealed class ZnunyTicketVisibility(
         {
             if(_queues.TryGetValue(user,out existing)&&
                existing.ValidUntil>DateTimeOffset.UtcNow)return existing.Queues;
-            Invalidate(user);
             var result=new HashSet<string>(StringComparer.Ordinal);
+            // Carry only unexpired denials for this user across 60s grant
+            // refreshes. Settings/credential changes clear the whole snapshot.
+            var now=DateTimeOffset.UtcNow;
+            var denied=new Dictionary<(string Queue,string TicketId),DateTimeOffset>();
+            if(existing is not null)
+                foreach(var entry in existing.Denials)
+                    if(entry.Value>now)denied[entry.Key]=entry.Value;
             await using var db=await OpenAsync(ct);
             await using var cmd=new NpgsqlCommand("""
                 SELECT DISTINCT ON (t.queue) t.queue,t.ticket_id,
@@ -118,7 +137,13 @@ public sealed class ZnunyTicketVisibility(
                 }
             }
 
-            if(samples.Count>0 && !string.IsNullOrWhiteSpace(username) &&
+            // Keep cache bounded by the current <=100 candidate queue samples.
+            var sampleKeys=samples.ToHashSet();
+            foreach(var key in denied.Keys.Where(key=>!sampleKeys.Contains(key)).ToArray())
+                denied.Remove(key);
+            var pending=samples.Where(item=>!SuppressDeniedProbe(denied,
+                item.Queue,item.TicketId,now)).ToArray();
+            if(pending.Length>0 && !string.IsNullOrWhiteSpace(username) &&
                 vault.IsConfigured)
             {
                 try
@@ -134,10 +159,10 @@ public sealed class ZnunyTicketVisibility(
                             using var timeout=CancellationTokenSource
                                 .CreateLinkedTokenSource(ct);
                             timeout.CancelAfter(TimeSpan.FromSeconds(35));
-                            var counter=new ZnunyReader.Counter(1+samples.Count);
+                            var counter=new ZnunyReader.Counter(1+pending.Length);
                             var session=await reader.SessionAsync(server,username,
                                 password,counter,timeout.Token);
-                            foreach(var item in samples){
+                            foreach(var item in pending){
                                 if(timeout.IsCancellationRequested)break;
                                 try{
                                     var ticket=await reader.GetAsync(server,session,
@@ -147,9 +172,12 @@ public sealed class ZnunyTicketVisibility(
                                            StringComparison.Ordinal))
                                         result.Add(item.Queue);
                                 }
-                                catch(ZnunyReader.RemoteFailure){
-                                    // Lack of rights, unsupported TicketGet or
-                                    // transient errors never grant a queue.
+                                catch(ZnunyReader.RemoteFailure error){
+                                    if(IsDefiniteDenial(error))
+                                        denied[(item.Queue,item.TicketId)]=
+                                            DateTimeOffset.UtcNow.Add(DenialLifetime);
+                                    // Other failures still fail closed and
+                                    // can recover on the normal 60s refresh.
                                 }
                             }
                         }
@@ -165,8 +193,12 @@ public sealed class ZnunyTicketVisibility(
                     // Missing/broken configuration is not an authorization success.
                 }
             }
-            _queues[user]=new(DateTimeOffset.UtcNow.Add(Lifetime),result);
-            return result;
+            var snapshot=new QueueSnapshot(DateTimeOffset.UtcNow.Add(Lifetime),result,denied);
+            // A settings/password/agent invalidation during this refresh must
+            // not resurrect the old snapshot or its permissions.
+            var saved=existing is null?_queues.TryAdd(user,snapshot):
+                _queues.TryUpdate(user,snapshot,existing);
+            return saved?result:new HashSet<string>(StringComparer.Ordinal);
         }
         finally{gate.Release();}
     }
