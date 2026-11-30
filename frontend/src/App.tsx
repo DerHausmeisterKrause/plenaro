@@ -10,6 +10,7 @@ import { LoginPage, LogoutPage } from './AuthPage';
 import { currentUser, setupRequired, type CurrentUser } from './authApi';
 import { SetupPage } from './SetupPage';
 import { SettingsPage } from './SettingsPage';
+import { AnonymizerPage } from './AnonymizerPage';
 import { WeekCalendarPage } from './WeekCalendarPage';
 import {RetainedWebWorkspace} from './RetainedWebWorkspace';
 import {loadFavorites,type Favorite} from './favoritesApi';
@@ -173,7 +174,7 @@ function ModuleTile({ item }: { item: NavigationEntry }) {
       <div className="tile-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></div>
       <div className="tile-details">
         <strong>{item.label}</strong>
-        <span>{['today', 'week', 'ticketsystem', 'reports'].includes(item.key) ? 'Bereit · Persönlicher Arbeitsbereich' : `In Vorbereitung · Phase ${item.phase}`}</span>
+        <span>{['today', 'week', 'ticketsystem', 'reports', 'anonymizer'].includes(item.key) ? 'Bereit · Persönlicher Arbeitsbereich' : `In Vorbereitung · Phase ${item.phase}`}</span>
       </div>
       <ArrowUpRight className="tile-arrow" size={18} aria-hidden="true" />
     </Link>
@@ -379,9 +380,11 @@ export function AppContent() {
           {themeError && <p role="alert" className="um-feedback failure app-settings-error">{themeError}</p>}
           {user&&<RetainedWebWorkspace key={user.id} userId={user.id}
             admin={user.roles.includes('Admin')} onInvalidSession={invalidateSession} onModeChanged={()=>setFavoriteVersion(v=>v+1)}/>}
+          {user&&<AnonymizerPage key={'anonymizer:'+user.id} active={location.pathname==='/anonymizer'} knownName={user.name} knownEmail={user.email}/>}
           <Routes>
             <Route path="/" element={<PrivateArea user={user}><Dashboard web={web} database={database} instanceName={instanceName}/></PrivateArea>} />
-            {navigation.filter(item => !['settings', 'week', 'today', 'ticketsystem', 'reports', 'wiki'].includes(item.key)).map((item) => <Route key={item.key} path={item.path} element={<PrivateArea user={user}><EmptyModule item={item} theme={theme} toggleTheme={toggleTheme}/></PrivateArea>} />)}
+            {navigation.filter(item => !['settings', 'week', 'today', 'ticketsystem', 'reports', 'wiki', 'anonymizer'].includes(item.key)).map((item) => <Route key={item.key} path={item.path} element={<PrivateArea user={user}><EmptyModule item={item} theme={theme} toggleTheme={toggleTheme}/></PrivateArea>} />)}
+            <Route path="/anonymizer" element={<PrivateArea user={user}>{null}</PrivateArea>} />
             <Route path="/wiki" element={<PrivateArea user={user}>{null}</PrivateArea>} />
             <Route path="/week" element={<PrivateArea user={user}><WeekCalendarPage/></PrivateArea>} />
             <Route path="/ticket-system" element={<PrivateArea user={user}>{null}</PrivateArea>} />

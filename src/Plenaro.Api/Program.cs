@@ -532,6 +532,7 @@ app.MapPlenaroEntra();
 app.MapPlenaroEntraAdmin();
 app.MapAdminUsers();
 app.MapPlenaroSettings();
+app.MapPlenaroAnonymizer();
 app.MapPlenaroSecrets();
 app.MapPlenaroGraph();
 app.MapPlenaroTasks();

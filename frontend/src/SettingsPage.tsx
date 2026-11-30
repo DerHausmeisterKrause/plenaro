@@ -3,6 +3,7 @@ import { CheckCircle2, KeyRound, LockKeyhole, Plus, Save, Shield, ShieldCheck, T
 import { type CurrentUser } from './authApi';
 import { PersonalPreferencesPanel, WorkspacePreferencesPanel } from './SettingsPreferences';
 import { SecretsSettings } from './SecretsSettings';
+import { AnonymizerSettingsPanel } from './AnonymizerPage';
 import { EntraAdminSettings } from './EntraAdminSettings';
 import { DayMarkerBudgetSettings } from './DayMarkersPanel';
 import { BrRecipientsSettingsPanel } from './BrRecipientsSettingsPanel';
@@ -293,7 +294,7 @@ function AdminUsers({ currentId }: { currentId: string }) {
   </section>;
 }
 
-type SettingsSection = 'general' | 'planning' | 'import' | 'microsoft' | 'ticket' | 'favorites' | 'wiki' | 'security' | 'admin';
+type SettingsSection = 'general' | 'planning' | 'import' | 'microsoft' | 'ticket' | 'favorites' | 'wiki' | 'security' | 'admin' | 'anonymizer';
 
 export function SettingsPage({ user, onPersonalSaved, onWorkspaceSaved, onFavoritesChanged }: {
   user: CurrentUser | null | undefined;
@@ -303,7 +304,7 @@ export function SettingsPage({ user, onPersonalSaved, onWorkspaceSaved, onFavori
 }) {
   const [params,setParams]=useSearchParams();
   const validSections:SettingsSection[]=['general','planning','import','microsoft',
-    'ticket','favorites','wiki','security','admin'];
+    'ticket','favorites','wiki','security','admin','anonymizer'];
   const requested=params.get('section') as SettingsSection|null;
   const [appsRevision,setAppsRevision]=useState(0);
   const [section,setSection]=useState<SettingsSection>(
@@ -323,7 +324,7 @@ export function SettingsPage({ user, onPersonalSaved, onWorkspaceSaved, onFavori
     { key: 'favorites', label: 'Webseiten / Favoriten' },
     { key: 'wiki', label: 'Wissensdatenbank' },
     { key: 'security', label: 'Konto & Sicherheit' },
-    ...(admin ? [{ key: 'admin' as const, label: 'Administration' }] : []),
+    ...(admin ? [{ key: 'anonymizer' as const, label: 'Anonymisierung' },{ key: 'admin' as const, label: 'Administration' }] : []),
   ];
 
   return <div className="page">
@@ -375,6 +376,7 @@ export function SettingsPage({ user, onPersonalSaved, onWorkspaceSaved, onFavori
       </section>
       <PasswordSettings/>
     </>}
+    {section === 'anonymizer' && admin && <AnonymizerSettingsPanel/>}
     {section === 'admin' && admin && <>
       <AdminUsers currentId={user.id}/>
       <SecretsSettings admin={admin}/>
