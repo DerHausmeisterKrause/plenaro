@@ -22,9 +22,9 @@ public static class ZnunySyncEndpoints
     {
         var admin=app.MapGroup("/api/v1/admin/znuny").RequireAuthorization("AdminOnly");
         var reader=app.MapGroup("/api/v1/znuny").RequireAuthorization();
-        // All direct ticket IDs (articles, attachments, planning, assignments,
-        // replies, time bookings) require a live PERSONAL Znuny read check.
-        // Owner/agent IDs in the central cache do not imply queue permission.
+        // All direct ticket IDs use the existing local personal visibility
+        // or a recent positive personal candidate-queue proof. Denied probes
+        // are temporarily suppressed; they never grant any access.
         reader.AddEndpointFilter(async (context,next) =>
         {
             if(context.HttpContext.Request.RouteValues.TryGetValue(

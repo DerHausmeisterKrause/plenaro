@@ -1,3 +1,16 @@
+## 30.11.2026 – Phase 7/7: Znuny-Lesezugriffe reduzieren, Berechtigungen erhalten
+
+- [x] Zentrale Tickets, Artikelcache, Anhänge, Agenten und Buchungsfelder sind bereits zentral bevorzugt; Kompatibilitätsfallback ohne konfigurierte zentrale Zugangsdaten bleibt erhalten.
+- [x] Explizite persönliche `TicketGet.AccessDenied`-Proben für genau dieselbe Queue und Ticket-ID maximal 5 Minuten unterdrücken. Positive Rechte unverändert 60 Sekunden; andere Fehler nicht als Ablehnung cachen. Keine Session anlegen, wenn sämtliche Kandidatenproben unterdrückt sind. Änderungen an persönlichen Einstellungen invalidieren den Snapshot wie bisher.
+- [x] Unbekannte, geschlossene oder fremdzugewiesene Nicht-Kandidaten vor jeder Remote-Queue-Probe lokal ablehnen; nach erfolgreicher Probe lokale Kandidateneignung erneut prüfen.
+- [x] Manueller Schreibzugriffstest lädt nur Ticket-Metadaten, keine vollständigen Artikel. Schreibaktionen, persönliche Zuordnung, Kandidatenfilter, Cache- und Direktlinkberechtigungen bleiben unverändert.
+- [x] WPF-Sichtbarkeits-/Sync-Prinzip und aktuelle Webarchitektur geprüft; kein neuer Znuny-Endpunkt, keine Migration.
+- [ ] CI und Live-Vergleich mit Agenten unterschiedlicher Rechte; Queue-Wechsel, Rechteentzug und neue Rechte (negative Probe frühestens nach 5 Minuten erneut, ggf. früher bei Einstellungsänderung).
+- [ ] Optionale berechtigungsgefilterte TicketSearch-Batches erst gegen produktive Znuny-Konfiguration und individuelle TicketPermission-Module prüfen; kein Suchtreffer darf ungeprüft eine ganze Queue freigeben. Bestehende TicketGet-Prüfung bleibt bis dahin.
+- [ ] Zentraler abgesicherter GenericInterface-Endpunkt für effektive Agenten-/Rollen-/Gruppen-/Queue-Rechte und individuelle Ticketrechte. Lokaler zentraler Berechtigungssnapshot mit Ablauf und Entzug; alle normalen Lesezugriffe ausschließlich Serviceaccount; persönliche Schreibvorbereitung erst nach Parität der Feld-/Empfängerberechtigungen umstellen, Schreibvorgänge weiterhin persönlich. Kein Admin-Fallback bei Schreibfehlern.
+
+---
+
 ## 30.11.2026 – Phase 7/7: Ticketabschluss ohne Antwortmail
 
 - [x] WPF TaskDetailPanel, TicketSystemService und Abschluss-Vertragstests als Referenz geprüft.

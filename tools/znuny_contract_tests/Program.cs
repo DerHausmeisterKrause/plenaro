@@ -1385,6 +1385,26 @@ var personalAuthorized=await personalSearch.SearchWindowAsync(
     personalCounter,CancellationToken.None);
 Assert(personalSearchCalls==1,
     "single unsaturated per-agent search produces authoritative ticket IDs");
+// Do not lengthen positive queue grants or cache transient errors.
+var denialNow=new DateTimeOffset(2026,11,30,6,0,0,TimeSpan.Zero);
+var denials=new Dictionary<(string Queue,string TicketId),DateTimeOffset>{
+    [("IT","77")]=denialNow.Add(ZnunyTicketVisibility.DenialLifetime)
+};
+Assert(ZnunyTicketVisibility.DenialLifetime==TimeSpan.FromMinutes(5)&&
+    ZnunyTicketVisibility.SuppressDeniedProbe(denials,"IT","77",denialNow)&&
+    !ZnunyTicketVisibility.SuppressDeniedProbe(denials,"IT","78",denialNow)&&
+    !ZnunyTicketVisibility.SuppressDeniedProbe(denials,"Other","77",denialNow)&&
+    !ZnunyTicketVisibility.SuppressDeniedProbe(denials,"IT","77",denialNow.AddMinutes(5)),
+    "explicit denial cooldown is bounded to same queue, sample and five minutes");
+Assert(ZnunyTicketVisibility.IsDefiniteDenial(new ZnunyReader.RemoteFailure(
+    "remote-rejected","TicketGet.AccessDenied"))&&
+    ZnunyTicketVisibility.IsDefiniteDenial(new ZnunyReader.RemoteFailure(
+    "authentication","TicketGet.AccessDenied"))&&
+    !ZnunyTicketVisibility.IsDefiniteDenial(new ZnunyReader.RemoteFailure("timeout"))&&
+    !ZnunyTicketVisibility.IsDefiniteDenial(new ZnunyReader.RemoteFailure("authentication"))&&
+    !ZnunyTicketVisibility.IsDefiniteDenial(new ZnunyReader.RemoteFailure(
+        "remote-rejected","TicketUpdate.AccessDenied")),
+    "only explicit TicketGet denial enters cooldown; transport/auth failure does not");
 var restricted=ZnunyTicketVisibility.Intersect(
     new[]{"42","77","78","79","80"},personalAuthorized.ToHashSet());
 Assert(restricted.SequenceEqual(new[]{"77","79"}) && !restricted.Contains("42"),

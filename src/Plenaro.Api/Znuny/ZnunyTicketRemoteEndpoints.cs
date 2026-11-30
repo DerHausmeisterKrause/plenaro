@@ -138,7 +138,9 @@ public static class ZnunyTicketRemoteEndpoints
                 return RemoteReadError(e,"persönliche Znuny-API-Anmeldung");
             }
             try{
-                await reader.GetArticlesAsync(context.Server!,session,ticketId,counter,ct);
+                // This manual diagnostic only needs to prove TicketGet access;
+                // do not fetch full articles/attachments/dynamic fields.
+                await reader.GetAsync(context.Server!,session,ticketId,counter,ct);
             }catch(ZnunyReader.RemoteFailure e){
                 return RemoteReadError(e,"TicketGet mit persönlicher Anmeldung");
             }
