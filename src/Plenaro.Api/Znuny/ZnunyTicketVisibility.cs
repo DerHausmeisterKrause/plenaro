@@ -103,14 +103,18 @@ public sealed class ZnunyTicketVisibility(
         {
             if(_queues.TryGetValue(user,out existing)&&
                existing.ValidUntil>DateTimeOffset.UtcNow)return existing.Queues;
+            // Install an expired marker before doing remote work, so even a
+            // first refresh cannot publish a grant after settings invalidation.
+            existing??=_queues.GetOrAdd(user,_=>new QueueSnapshot(
+                DateTimeOffset.MinValue,new HashSet<string>(StringComparer.Ordinal),
+                new Dictionary<(string Queue,string TicketId),DateTimeOffset>()));
             var result=new HashSet<string>(StringComparer.Ordinal);
             // Carry only unexpired denials for this user across 60s grant
             // refreshes. Settings/credential changes clear the whole snapshot.
             var now=DateTimeOffset.UtcNow;
             var denied=new Dictionary<(string Queue,string TicketId),DateTimeOffset>();
-            if(existing is not null)
-                foreach(var entry in existing.Denials)
-                    if(entry.Value>now)denied[entry.Key]=entry.Value;
+            foreach(var entry in existing.Denials)
+                if(entry.Value>now)denied[entry.Key]=entry.Value;
             await using var db=await OpenAsync(ct);
             await using var cmd=new NpgsqlCommand("""
                 SELECT DISTINCT ON (t.queue) t.queue,t.ticket_id,
@@ -196,8 +200,7 @@ public sealed class ZnunyTicketVisibility(
             var snapshot=new QueueSnapshot(DateTimeOffset.UtcNow.Add(Lifetime),result,denied);
             // A settings/password/agent invalidation during this refresh must
             // not resurrect the old snapshot or its permissions.
-            var saved=existing is null?_queues.TryAdd(user,snapshot):
-                _queues.TryUpdate(user,snapshot,existing);
+            var saved=_queues.TryUpdate(user,snapshot,existing);
             return saved?result:new HashSet<string>(StringComparer.Ordinal);
         }
         finally{gate.Release();}
@@ -211,8 +214,30 @@ public sealed class ZnunyTicketVisibility(
         if(string.IsNullOrWhiteSpace(ticketId)||ticketId.Length>80||
             !ticketId.All(char.IsAsciiDigit))return false;
         if((await PersonalTicketsAsync(user,ct)).Contains(ticketId))return true;
+        // A nonexistent, closed or already assigned foreign ticket cannot
+        // become a candidate through a remote probe. Reject locally first.
+        await using(var local=await OpenAsync(ct)){
+            await using var candidate=new NpgsqlCommand("""
+                SELECT EXISTS(
+                    SELECT 1 FROM znuny_cached_tickets t
+                    JOIN znuny_approved_agent_bindings b ON b.user_id=@user
+                    JOIN znuny_user_settings p ON p.user_id=b.user_id
+                    WHERE t.ticket_id=@ticket AND t.queue<>''
+                      AND lower(t.state_type)<>'closed'
+                      AND p.candidate_user_id IS NOT NULL
+                      AND (t.owner_agent_id IS NULL OR
+                           t.owner_agent_id IN (0,p.candidate_user_id))
+                      AND (t.responsible_agent_id IS NULL OR
+                           t.responsible_agent_id IN (0,p.candidate_user_id))
+                )
+                """,local);
+            candidate.Parameters.AddWithValue("user",user);
+            candidate.Parameters.AddWithValue("ticket",ticketId);
+            if(await candidate.ExecuteScalarAsync(ct) is not true)return false;
+        }
         var queues=await NewQueuesAsync(user,ct);
         if(queues.Count==0)return false;
+        // Recheck current local eligibility after the remote proof.
         await using var db=await OpenAsync(ct);
         await using var cmd=new NpgsqlCommand("""
             SELECT EXISTS(

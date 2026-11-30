@@ -2,6 +2,7 @@
 
 - [x] Zentrale Tickets, Artikelcache, Anhänge, Agenten und Buchungsfelder sind bereits zentral bevorzugt; Kompatibilitätsfallback ohne konfigurierte zentrale Zugangsdaten bleibt erhalten.
 - [x] Explizite persönliche `TicketGet.AccessDenied`-Proben für genau dieselbe Queue und Ticket-ID maximal 5 Minuten unterdrücken. Positive Rechte unverändert 60 Sekunden; andere Fehler nicht als Ablehnung cachen. Keine Session anlegen, wenn sämtliche Kandidatenproben unterdrückt sind. Änderungen an persönlichen Einstellungen invalidieren den Snapshot wie bisher.
+- [x] Unbekannte, geschlossene oder fremdzugewiesene Nicht-Kandidaten vor jeder Remote-Queue-Probe lokal ablehnen; nach erfolgreicher Probe lokale Kandidateneignung erneut prüfen.
 - [x] Manueller Schreibzugriffstest lädt nur Ticket-Metadaten, keine vollständigen Artikel. Schreibaktionen, persönliche Zuordnung, Kandidatenfilter, Cache- und Direktlinkberechtigungen bleiben unverändert.
 - [x] WPF-Sichtbarkeits-/Sync-Prinzip und aktuelle Webarchitektur geprüft; kein neuer Znuny-Endpunkt, keine Migration.
 - [ ] CI und Live-Vergleich mit Agenten unterschiedlicher Rechte; Queue-Wechsel, Rechteentzug und neue Rechte (negative Probe frühestens nach 5 Minuten erneut, ggf. früher bei Einstellungsänderung).
