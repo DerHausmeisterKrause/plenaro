@@ -26,6 +26,7 @@ export function ClassicTicketDetailPanel({ticket,onChanged,detailsExpanded=false
   const [notice,setNotice]=useState('');
   const [wikiOpen,setWikiOpen]=useState(false);
   const [closeRequest,setCloseRequest]=useState(0);
+  const [conversationBusy,setConversationBusy]=useState(false);
 
   useEffect(()=>{
     let active=true;
@@ -52,15 +53,15 @@ export function ClassicTicketDetailPanel({ticket,onChanged,detailsExpanded=false
   }
 
   async function changeState(close:boolean){
-    if(stateBusy||saving)return;
+    if(stateBusy||saving||conversationBusy)return;
     if(!window.confirm(close?
-      'Dieses Ticket wird direkt in Znuny geschlossen. Fortfahren?':
+      'Ticket ohne Antwort-E-Mail an den Absender schließen?':
       'Dieses Ticket wird direkt in Znuny wieder geöffnet. Fortfahren?'))return;
     setStateBusy(true);setError('');setNotice('');
     try{
       const result=await changeZnunyTicketState(ticket.ticketId,close);
       if(!result.confirmed)throw new Error('Znuny hat die Statusänderung nicht bestätigt.');
-      setNotice(close?'Ticket in Znuny geschlossen.':'Ticket in Znuny wieder geöffnet.');
+      setNotice(close?'Ticket in Znuny geschlossen, keine Antwort-E-Mail durch Plenaro versendet.':'Ticket in Znuny wieder geöffnet.');
       onChanged?.();
     }catch(e){setError(e instanceof Error?e.message:'Statusänderung fehlgeschlagen.');}
     finally{setStateBusy(false);}
@@ -112,7 +113,8 @@ export function ClassicTicketDetailPanel({ticket,onChanged,detailsExpanded=false
         Der Originalinhalt des Znuny-Tickets bleibt unverändert.</p>
 
       <ZnunyTicketConversationPanel key={'conversation:'+ticket.ticketId} ticketId={ticket.ticketId} closed={closed}
-        closeRequest={closeRequest} onReadChange={onChanged} onClosed={()=>{
+        closeRequest={closeRequest} stateChanging={stateBusy}
+        onActivityChange={setConversationBusy} onReadChange={onChanged} onClosed={()=>{
           setNotice('Antwort versendet und Ticket in Znuny geschlossen.');
           onChanged?.();
         }}/>
@@ -140,12 +142,19 @@ export function ClassicTicketDetailPanel({ticket,onChanged,detailsExpanded=false
         <button type="button" className="button button-primary"
           disabled={saving||loading} onClick={()=>void save()}>
           <Save size={14}/>{saving?'Speichere …':'Speichern'}{dirty?' *':''}</button>
-        {!closed&&<button type="button" className="button classic-wpf-success"
-          disabled={stateBusy||saving}
-          onClick={()=>setCloseRequest(v=>v+1)}>
-          Erledigt</button>}
+        {!closed&&<>
+          <button type="button" className="button classic-wpf-success"
+            disabled={stateBusy||saving||conversationBusy}
+            onClick={()=>setCloseRequest(v=>v+1)}>
+            Erledigt</button>
+          <button type="button" className="button classic-wpf-success"
+            disabled={stateBusy||saving||conversationBusy}
+            title="Nur Ticketstatus ändern, keine Antwort-E-Mail versenden"
+            onClick={()=>void changeState(true)}>
+            {stateBusy?'Schließe Ticket …':'Erledigt ohne Benachrichtigung'}</button>
+        </>}
         {closed&&<button type="button" className="button button-secondary"
-          disabled={stateBusy||saving} onClick={()=>void changeState(false)}>
+          disabled={stateBusy||saving||conversationBusy} onClick={()=>void changeState(false)}>
           {stateBusy?'Ändere Status …':'Zurück zu Aktuell'}</button>}
       </div>
       {error&&<p role="alert" className="um-feedback failure">{error}</p>}

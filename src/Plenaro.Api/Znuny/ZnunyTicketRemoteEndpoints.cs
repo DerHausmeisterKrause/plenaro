@@ -553,9 +553,7 @@ public static class ZnunyTicketRemoteEndpoints
                     credentials.Value.Password,counter,ct);
                 writeAttempted=true;
                 var confirmed=await reader.UpdateAsync(context.Server!,session,ticketId,
-                    new Dictionary<string,object>{["Ticket"]=new Dictionary<string,object>{
-                        ["State"]=nextState
-                    }},counter,ct);
+                    BuildStateOnlyUpdate(input.Close),counter,ct);
                 if(!confirmed)return UncertainWrite();
                 await http.RequestServices.GetRequiredService<ZnunyReadCache>().InvalidateAsync(ticketId);
             }catch(ZnunyReader.RemoteFailure e) when(!writeAttempted){
@@ -671,6 +669,13 @@ public static class ZnunyTicketRemoteEndpoints
             }catch(ZnunyReader.RemoteFailure e){return UncertainWrite(e);}
         }).RequireRateLimiting("znuny-ticket-write");
     }
+
+    // Status-only update: never construct an Article, recipient or ArticleSend.
+    // Independent Znuny event notifications remain governed by Znuny itself.
+    internal static Dictionary<string,object> BuildStateOnlyUpdate(bool close)=>
+        new(){["Ticket"]=new Dictionary<string,object>{
+            ["State"]=close?"closed successful":"open"
+        }};
 
     private static IResult UncertainBooking(Guid id)=>Results.Problem(
         "Znuny-Zeitbuchung nicht eindeutig bestätigt. Sie bleibt zum Abgleich vorgemerkt "+
