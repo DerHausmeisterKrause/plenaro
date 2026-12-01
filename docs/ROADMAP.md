@@ -1,3 +1,12 @@
+## 01.12.2026 – Phase 7/7: Antworten in Nachrichten-Werkzeugleiste
+
+- [x] WPF-TaskDetailPanel und bestehende Web-Nachrichtenansicht geprüft.
+- [x] Antworten direkt neben Nachrichten aktualisieren platziert; nur eine Schaltfläche, auch bei leerem Artikelverlauf. Geschlossene Tickets, Antwortvorlagen, Versand, Statusänderungen und API unverändert.
+- [x] UI-Regressionstests für Position, leere Verläufe und geschlossene Tickets ergänzt.
+- [ ] CI und produktive Sichtprüfung.
+
+---
+
 ## 30.11.2026 – Phase 7/7: Lokale Text-Pseudonymisierung
 
 - [x] Eigenen Reiter unter Tools & Verwaltung; WPF KI-/Textwerkzeuge als Referenz geprüft, keine direkte alte Anonymisierungsfunktion gefunden.
