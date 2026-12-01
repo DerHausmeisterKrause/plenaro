@@ -210,6 +210,9 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
       <div className="classic-wpf-actions">
         <button type="button" className="button button-secondary" disabled={busy}
           onClick={()=>void reload(true)}><RefreshCw size={14}/>Nachrichten aktualisieren</button>
+        {!closed&&!replying&&(selected||loaded&&articles.length===0)&&
+          <button type="button" className="button button-secondary"
+            disabled={busy||stateChanging} onClick={()=>void beginReply(false)}>Antworten</button>}
       </div>
       {busy&&<p role="status">Kommunikation mit Znuny …</p>}
       {error&&<p role="alert" className="um-feedback failure">{error}</p>}
@@ -279,12 +282,7 @@ export function ZnunyTicketConversationPanel({ticketId,closed,closeRequest=0,onC
             Vorschau-Virenscan). Eingebettete kleine E-Mail-Bilder bleiben unverändert.
           </p>
         </section>}
-        {!closed&&!replying&&<button type="button" className="button button-secondary"
-          disabled={busy||stateChanging} onClick={()=>void beginReply(false)}>Antworten</button>}
       </article>}
-      {!closed&&loaded&&articles.length===0&&!replying&&
-        <button type="button" className="button button-secondary"
-          disabled={busy||stateChanging} onClick={()=>void beginReply(false)}>Antworten</button>}
       {replying&&!closed&&<form className="um-form" onSubmit={e=>void submit(e)}>
         <h4>{closeMode?'Antwort senden und Ticket schließen':'Antwort schreiben'}</h4>
         {templateWarning&&<p role="alert" className="um-feedback failure">{templateWarning}</p>}
