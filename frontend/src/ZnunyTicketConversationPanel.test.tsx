@@ -20,25 +20,25 @@ describe('Znuny Ticket E-Mail Anzeige',()=>{
   it('places the single reply action beside refresh for an open ticket',async()=>{
     mockArticle('Testnachricht','text/plain');
     render(<ZnunyTicketConversationPanel ticketId="77" closed={false}/>);
-    const reply=await screen.findByRole('button',{name:'Antworten',exact:true});
+    const reply=await screen.findByRole('button',{name:'Antworten'});
     const refresh=screen.getByRole('button',{name:'Nachrichten aktualisieren'});
     expect(reply.parentElement).toBe(refresh.parentElement);
     expect(refresh.nextElementSibling).toBe(reply);
-    expect(screen.getAllByRole('button',{name:'Antworten',exact:true})).toHaveLength(1);
+    expect(screen.getAllByRole('button',{name:'Antworten'})).toHaveLength(1);
   });
   it('keeps reply available in the toolbar even if no articles were returned',async()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>({
       ok:true,status:200,json:async()=>({ticketId:'77',ticketNumber:'2026#77',title:'Test',articles:[]})
     })));
     render(<ZnunyTicketConversationPanel ticketId="77" closed={false}/>);
-    const reply=await screen.findByRole('button',{name:'Antworten',exact:true});
+    const reply=await screen.findByRole('button',{name:'Antworten'});
     expect(reply.parentElement).toBe(screen.getByRole('button',{name:'Nachrichten aktualisieren'}).parentElement);
   });
   it('does not show reply on closed tickets',async()=>{
     mockArticle('Testnachricht','text/plain');
     render(<ZnunyTicketConversationPanel ticketId="77" closed={true}/>);
     await screen.findByLabelText('Nachrichtentext');
-    expect(screen.queryByRole('button',{name:'Antworten',exact:true})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Antworten'})).toBeNull();
   });
   it('preserves text mail with line breaks and angle brackets as escaped React text',async()=>{
     mockArticle('Guten Tag,\n\nZeile 2 <script>alert(1)</script>\nGrüße','text/plain; charset=utf-8');
