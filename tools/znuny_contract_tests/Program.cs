@@ -533,6 +533,13 @@ requestContext.Request.Headers["Origin"]="https://portal.example.org";
 requestContext.Request.Headers["Sec-Fetch-Site"]="same-origin";
 Assert(FavoriteProxy.IsTrustedStartOrigin(requestContext.Request,favoriteConfig),
     "favorite start accepts exact HTTPS browser origin");
+favoriteConfig["PLENARO_ADDITIONAL_PUBLIC_ORIGINS"]="https://portal-vpn.example.org,https://evil.example.net,https://wiki.apps.example.org,https://tickets.example.org";
+requestContext.Request.Headers["Origin"]="https://portal-vpn.example.org";
+Assert(FavoriteProxy.IsTrustedStartOrigin(requestContext.Request,favoriteConfig),
+    "explicit secondary same-site portal origin works behind normalized Host");
+Assert(Plenaro.Api.Identity.TrustedPortalOrigins.FrameAncestors(favoriteConfig)==
+    "https://portal.example.org https://portal-vpn.example.org",
+    "only approved portal origins are frame ancestors; proxy hosts excluded");
 requestContext.Request.Headers["Origin"]="https://untrusted.example.org";
 Assert(!FavoriteProxy.IsTrustedStartOrigin(requestContext.Request,favoriteConfig),
     "favorite start blocks cross-origin POST");

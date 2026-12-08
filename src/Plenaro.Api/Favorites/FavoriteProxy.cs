@@ -90,27 +90,8 @@ public sealed partial class FavoriteProxy(IConfiguration configuration)
             configuration["PLENARO_ZNUNY_PROXY_ORIGIN"],
             configuration["PLENARO_FAVORITES_HOST_TEMPLATE"]);
 
-    public static bool IsTrustedStartOrigin(HttpRequest request,IConfiguration config)
-    {
-        if(!request.IsHttps ||
-           !Uri.TryCreate(config["PLENARO_PUBLIC_ORIGIN"],UriKind.Absolute,out var expected))
-            return false;
-        if(request.Headers.TryGetValue("Sec-Fetch-Site",out var site) &&
-            site.ToString() is not ("same-origin" or "none"))return false;
-        if(request.Headers.TryGetValue("Origin",out var values)){
-            if(values.Count!=1||
-               !Uri.TryCreate(values.ToString(),UriKind.Absolute,out var actual))
-                return false;
-            return actual.Scheme==Uri.UriSchemeHttps &&
-                actual.AbsolutePath=="/" && actual.Query.Length==0 &&
-                actual.Fragment.Length==0 &&
-                actual.GetLeftPart(UriPartial.Authority).Equals(
-                    expected.GetLeftPart(UriPartial.Authority),
-                    StringComparison.OrdinalIgnoreCase);
-        }
-        return request.Host.Host.Equals(expected.Host,StringComparison.OrdinalIgnoreCase)
-            && request.Host.Port.GetValueOrDefault(443)==expected.Port;
-    }
+    public static bool IsTrustedStartOrigin(HttpRequest request,IConfiguration config)=>
+        Plenaro.Api.Identity.TrustedPortalOrigins.Allows(request,config);
 
     private static bool ValidPath(string path)=>FavoriteUrlPolicy.ValidPath(path);
 
@@ -391,7 +372,7 @@ public sealed partial class FavoriteProxy(IConfiguration configuration)
             // Confluence can load nested same-origin frames after login.
             // Every ancestor is checked: the proxy frame itself and Plenaro.
             // Allow only these two origins, never arbitrary parent websites.
-            "frame-ancestors 'self' "+configuration["PLENARO_PUBLIC_ORIGIN"];
+            "frame-ancestors 'self' "+Plenaro.Api.Identity.TrustedPortalOrigins.FrameAncestors(configuration);
         ctx.Response.Headers.CacheControl="private,no-store";
         if(!pathMode&&ctx.Request.Path==DiagnosticPath){
             await FavoriteHealthAsync(ctx,ct);return;

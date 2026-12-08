@@ -1,3 +1,14 @@
+## 08.12.2026 – Phase 7/7: Direkter Classic-Import und zusätzliche Portal-Origin
+
+- [x] WPF-SQLite/SettingsService und bestehendes Exportformat geprüft. Direkter Upload TaskTool.db + settings.json, automatische Konvertierung im Webcontainer; Vorschau, Eigentümerprüfung, Transaktion, Archiv und Rücknahme bleiben erhalten. Vorher Classic schließen; keine DPAPI-Passwörter oder Live-Integrationsverknüpfungen übernehmen.
+- [x] Authentifizierter, CSRF-geschützter, begrenzter Konverter; temporäre Datenbankkopie, nur lesender SQLite-Zugriff, Größen-/Zeit-/Parallelitätslimits, keine Ausgabe von Prozesslogs. Settings-Allowlist im Browser und Backend. Vorhandener JSON-Import bleibt alternativ verfügbar.
+- [x] Explizite zusätzliche HTTPS-Portal-Origins über PLENARO_ADDITIONAL_PUBLIC_ORIGINS; gleiche Site, keine Proxy-Hosts, kein Wildcard. CSP berücksichtigt nur zugelassene Origins; Wiki, Favoriten und Znuny haben getrennte Startquoten. Keine Änderung an bestehenden persönlichen Zugängen.
+- [x] Regressionstests für serverseitigen SQLite-Konverter, View-Ablehnung, Settings-Allowlist und zusätzliche Portal-Origin ergänzt.
+- [ ] CI, tatsächlicher Classic-Datenbestand und zweiter Benutzer über Teleport prüfen; Proxy-Hosts müssen aus dessen Browser erreichbar sein. Äußeren NGINX-Uploadlimit bei Bedarf auf 50m für die Importpfade erhöhen.
+- [ ] Weitere kompatible Classic-Einstellungen aktiv migrieren (bisher Reminder-Vorlauf aktiv; übrige unterstützte Felder im Archiv). Keine automatische Wiederbuchung historischer Daten.
+
+---
+
 ## 01.12.2026 – Phase 7/7: Antworten in Nachrichten-Werkzeugleiste
 
 - [x] WPF-TaskDetailPanel und bestehende Web-Nachrichtenansicht geprüft.

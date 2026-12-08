@@ -87,7 +87,7 @@ export function WikiPage(){
     {!loading&&error&&<div className="content-card znuny-portal-error" role="alert">
       <strong>Wiki-Verbindung nicht hergestellt</strong>
       <p>{error}</p>
-      <p>Bitte deine Wiki-Zugangsdaten unter Einstellungen → Wiki prüfen.</p>
+      <p>Bei einer nicht freigegebenen Plenaro-Adresse bitte die Administration kontaktieren. Bei einem Loginfehler die persönlichen Wiki-Zugangsdaten prüfen.</p>
     </div>}
     {wiki?.ready&&<div className="znuny-portal-frame-wrap znuny-native-frame-wrap">
       <div className="znuny-portal-security-caption">

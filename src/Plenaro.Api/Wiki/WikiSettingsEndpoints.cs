@@ -124,7 +124,7 @@ public static class WikiSettingsEndpoints
             var user=await users.GetUserAsync(principal);
             if(user is null||user.IsDisabled)return Results.Unauthorized();
             if(!FavoriteProxy.IsTrustedStartOrigin(http.Request,config))
-                return Results.BadRequest(new{error="Ungültige Browser-Origin."});
+                return Results.BadRequest(new{error="Diese Plenaro-Adresse ist nicht für Wiki-Proxy-Sitzungen freigegeben.",code="application-origin-mismatch"});
             await using var db=await Open(config,ct);
             var wiki=await Wiki(db,ct);
             if(wiki is null||!wiki.Enabled||!wiki.All)
@@ -163,7 +163,7 @@ public static class WikiSettingsEndpoints
                 return Results.UnprocessableEntity(new{
                     error="Automatische Wiki-Anmeldung fehlgeschlagen. Bitte deine persönlichen Wiki-Zugangsdaten prüfen. CAPTCHA, MFA und SSO werden nicht automatisch umgangen."});
             }
-        }).RequireRateLimiting("znuny-native-start");
+        }).RequireRateLimiting("wiki-start");
 
         group.MapDelete("/settings",async(HttpContext http,IAntiforgery anti,
             ClaimsPrincipal principal,UserManager<ApplicationUser> users,

@@ -625,11 +625,14 @@ describe('Plenaro web shell', () => {
     expect((screen.getByLabelText('Vorwarnung in Minuten') as HTMLInputElement).value).toBe('2');
   });
 
-  it('bietet einen persönlichen Datenimport mit Vorschau und ohne direkte SQLite-Übertragung', async () => {
+  it('bietet einen persönlichen Datenimport direkt aus Classic-Originaldateien mit Vorschau', async () => {
     renderAt('/settings');
     fireEvent.click(await screen.findByRole('button', { name: 'Datenimport' }));
     expect(await screen.findByRole('heading', { name: 'Desktop-Daten importieren' })).toBeTruthy();
-    expect(screen.getAllByText(/tools\/export_classic.py/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/TaskTool.db auswählen/)).toBeTruthy();
+    expect(screen.getByLabelText(/settings.json auswählen/)).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Dateien prüfen und Importvorschau anzeigen'})).toHaveProperty('disabled',true);
+    expect(screen.queryByText(/python tools\/export_classic.py/)).toBeNull();
     expect(screen.getByText(/Noch kein Import ausgeführt/)).toBeTruthy();
   });
 

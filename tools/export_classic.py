@@ -70,7 +70,14 @@ def main():
     parser.add_argument("-s", "--settings", type=Path, help="Optional old settings.json (read-only)")
     parser.add_argument("-o", "--output", type=Path, default=Path("plenaro-import.json"))
     parser.add_argument("--source-id", help="Stable identifier for this desktop installation (no secrets)")
+    parser.add_argument("--fallback-source-id", help="Stable fallback if old settings lack ClientInstanceId")
+    parser.add_argument("--server-import", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.server_import:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (512*1024*1024, 512*1024*1024))
+        resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (16*1024*1024, 16*1024*1024))
     if args.output.resolve() in {args.database.resolve(), args.settings.resolve() if args.settings else None}:
         parser.error("Output must not overwrite the source files.")
     if not args.database.is_file():
@@ -81,6 +88,8 @@ def main():
         if not isinstance(settings, dict):
             parser.error("settings.json must be a JSON object.")
     source_id = args.source_id or str(settings.get("ClientInstanceId") or "").strip()
+    if not source_id and args.fallback_source_id:
+        source_id = args.fallback_source_id
     if not source_id:
         # Stable across repeat exports from this location; use --source-id if moved.
         source_id = sha256(str(args.database.resolve()).encode("utf-8")).hexdigest()[:32]
@@ -90,7 +99,27 @@ def main():
     con = sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA query_only=ON")
+    con.execute("PRAGMA trusted_schema=OFF")
+    if args.server_import:
+        con.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2*1024*1024)
+        con.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 100000)
+        con.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, 256)
+        # Reject user-defined views, virtual and shadow tables for the known names.
+        ordinary = {row[1] for row in con.execute("PRAGMA table_list") if row[2] == "table"}
+        allowed = {"schema_version","tasks","work_days","task_segments","time_logs",
+                   "task_segment_attendees","ticket_time_bookings","monthly_report_time_adjustments"}
+        for name, sql in con.execute("SELECT name,sql FROM sqlite_master WHERE type IN ('table','view')"):
+            if name in allowed and (name not in ordinary or not sql or not sql.lstrip().upper().startswith("CREATE TABLE")):
+                parser.error("Unsupported database object")
     tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if args.server_import:
+        def authorize(action, arg1, arg2, database, trigger):
+            if action == sqlite3.SQLITE_SELECT:
+                return sqlite3.SQLITE_OK
+            if action == sqlite3.SQLITE_READ and database == "main" and arg1 in allowed and trigger is None:
+                return sqlite3.SQLITE_OK
+            return sqlite3.SQLITE_DENY
+        con.set_authorizer(authorize)
     if "tasks" not in tables or "work_days" not in tables:
         parser.error("Not a supported Plenaro Classic database: missing core tables.")
     version = con.execute("SELECT version FROM schema_version ORDER BY rowid DESC LIMIT 1").fetchone() if "schema_version" in tables else None
@@ -288,6 +317,11 @@ def main():
                 "dayMarkers": markers, "settings": prefs, "warnings": warnings,
                 "taskMetadata": metadata, "ticketBookings": bookings,
                 "monthlyAdjustments": monthly, "legacySettings": legacy_settings}
+    if args.server_import:
+        # Do not expose exception messages or source identifiers from skipped rows.
+        document["warnings"] = [w.split(":")[0][:160] + ": Datensatz prüfen." if "skipped:" in w else w[:500] for w in warnings[:499]]
+        if len(warnings)>499:
+            document["warnings"].append("Weitere Importhinweise wurden begrenzt.")
     data = json.dumps(document, ensure_ascii=False, indent=2)
     if len(data.encode("utf-8")) > 12 * 1024 * 1024:
         parser.error("Converted export is over 12 MiB; split or use an import extension.")

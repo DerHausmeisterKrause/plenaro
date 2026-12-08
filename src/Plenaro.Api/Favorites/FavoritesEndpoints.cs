@@ -462,7 +462,7 @@ public static class FavoritesEndpoints
             }catch(InvalidOperationException){
                 return Results.Problem("Favoriten-Sitzung konnte nicht gestartet werden.",statusCode:503);
             }
-        }).RequireRateLimiting("znuny-native-start");
+        }).RequireRateLimiting("favorite-start");
 
         admin.MapGet("/",async(IConfiguration config,CancellationToken ct)=>{
             await using var db=await Open(config,ct);
