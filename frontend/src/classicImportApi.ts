@@ -48,6 +48,39 @@ async function withCsrf(path: string, method: 'POST' | 'DELETE', body?: ClassicI
   return await response.json() as unknown;
 }
 
+// Read the original settings file locally and send only compatible fields.
+const safeClassicSettings=['ClientInstanceId','ReminderLeadMinutes','ShowWeekendInWeekView',
+  'HidePastTodayItems','NotificationSoundEnabled','NotifyOnNewAssignedTickets',
+  'NotifyOnTicketChanges','DefaultSegmentDurationMinutes','CalendarTimeZoneId'] as const;
+export function filterClassicSettings(raw:string):Record<string,unknown>{
+  let value:unknown;
+  try{value=JSON.parse(raw.replace(/^\uFEFF/,''));}
+  catch{throw new Error('settings.json ist keine gültige JSON-Datei.');}
+  if(!value||typeof value!=='object'||Array.isArray(value))
+    throw new Error('settings.json muss ein JSON-Objekt enthalten.');
+  const source=value as Record<string,unknown>;
+  return Object.fromEntries(safeClassicSettings.filter(key=>
+    Object.prototype.hasOwnProperty.call(source,key)&&
+    ['string','number','boolean'].includes(typeof source[key])).map(key=>[key,source[key]]));
+}
+export async function convertClassicFiles(database:File,settings:File):Promise<ClassicImport>{
+  if(database.size>48*1024*1024||settings.size>1024*1024)
+    throw new Error('Maximal 48 MiB für die Datenbank und 1 MiB für settings.json.');
+  const safeSettings=filterClassicSettings(await settings.text());
+  const tokenReply=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store'});
+  if(!tokenReply.ok)throw new Error('Sicherheitstoken konnte nicht geladen werden.');
+  const {token}=await tokenReply.json() as {token:string};
+  const form=new FormData();
+  form.append('database',database,'TaskTool.db');
+  form.append('settings',new Blob([JSON.stringify(safeSettings)],{type:'application/json'}),'settings.json');
+  const response=await fetch('/api/v1/classic-import/convert',{method:'POST',
+    credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-TOKEN':token},body:form});
+  if(!response.ok){
+    const details=await response.json().catch(()=>({})) as {error?:string};
+    throw new Error(details.error||(response.status===413?'Dateien zu groß (auch äußeren Reverse Proxy prüfen).':'Classic-Dateien konnten nicht gelesen werden (HTTP '+response.status+').'));
+  }
+  return parseClassicFile(await response.text());
+}
 export async function previewClassicImport(document: ClassicImport): Promise<ImportPreview> {
   return await withCsrf('/api/v1/classic-import/preview', 'POST', document) as ImportPreview;
 }

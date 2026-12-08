@@ -1,3 +1,9 @@
+# Direkter Import (ab 08.12.2026)
+
+Unter Einstellungen → Datenimport die Originaldateien TaskTool.db und settings.json auswählen. Classic vorher vollständig schließen. Automatische Konvertierung auf dem eigenen Webserver, maximal 48 MiB Datenbank und 1 MiB Einstellungen; der bestehende 12-MiB-/Datensatzlimit des konvertierten Formats bleibt. Bei externem NGINX maximal 50m für /api/v1/classic-import/convert, /preview und /commit erlauben. Die Rohdatenbank enthält möglicherweise sensible Daten und darf nur über den vertrauenswürdigen eigenen HTTPS-Server übertragen werden. Die Einstellungen werden vor der Übertragung im Browser und erneut im Backend gefiltert. Es werden nur die bisherigen freigegebenen Felder übernommen. Windows-DPAPI-Passwörter nicht migrierbar. Bei fehlender ClientInstanceId wird eine kontoabhängige Ersatzquelle verwendet: frühere manuell exportierte Bestände ohne ClientInstanceId können eine andere Quell-ID haben; vor Import Vorschau kontrollieren.
+
+Der bisherige Offline-Konverter bleibt eine optionale Alternative:
+
 # Funktionsinventar aus project_tool (Desktop / WPF)
 
 Quelle: [DerHausmeisterKrause/project_tool](https://github.com/DerHausmeisterKrause/project_tool) (WPF/.NET 8, SQLite, Outlook COM). Dieses Dokument ist eine **erste Bestandsaufnahme anhand des Repositorys**, noch kein vollständiges fachliches Pflichtenheft.

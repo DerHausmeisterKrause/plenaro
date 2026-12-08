@@ -12,8 +12,8 @@ using Plenaro.Api.Identity;
 namespace Plenaro.Api.Tasks;
 
 /// <summary>
-/// Browser accepts only the allowlisted, locally converted Classic export JSON.
-/// No SQLite files or desktop secrets are uploaded. Preview and commit validate
+/// Preview/commit accept only the allowlisted Classic export JSON. Direct raw
+/// import uses a separate bounded read-only conversion endpoint. Preview and commit validate
 /// the same DTO; every commit is fully transactional and owner-isolated.
 /// </summary>
 public static partial class ClassicImportEndpoints
@@ -40,6 +40,16 @@ public static partial class ClassicImportEndpoints
     public static void MapPlenaroClassicImport(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/classic-import").RequireAuthorization();
+
+        group.MapPost("/convert",async(HttpContext http,
+            UserManager<ApplicationUser> users,IAntiforgery anti,CancellationToken ct)=>{
+            // Validate authentication and header CSRF before consuming a large body.
+            if(!http.Request.Headers.ContainsKey("X-CSRF-TOKEN")||
+                !await ValidCsrf(http,anti))return CsrfError();
+            var owner=await OwnerAsync(http,users);
+            if(owner is null)return Results.Unauthorized();
+            return await ClassicRawImport.ConvertAsync(http,owner.Value,ct);
+        }).RequireRateLimiting("classic-convert");
 
         group.MapPost("/preview", async (ImportDocument doc, HttpContext http,
             UserManager<ApplicationUser> users, IConfiguration config, IAntiforgery anti, CancellationToken ct) =>
@@ -416,7 +426,7 @@ public static partial class ClassicImportEndpoints
         });
     }
 
-    private static string? Validate(ImportDocument doc)
+    internal static string? Validate(ImportDocument doc)
     {
         if (doc.FormatVersion is not (1 or 2) || doc.SchemaVersion is < 1 or > 32 ||
             string.IsNullOrWhiteSpace(doc.SourceId) ||

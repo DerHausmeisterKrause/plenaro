@@ -2,11 +2,13 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { DatabaseBackup, FileJson2, RotateCcw, Upload } from 'lucide-react';
 import { ClassicArchiveOverviewPanel, ClassicImportedSettings } from './ClassicArchivePanels';
 import {
-  commitClassicImport, listClassicImports, parseClassicFile, previewClassicImport,
+  commitClassicImport, listClassicImports, parseClassicFile, previewClassicImport, convertClassicFiles,
   undoClassicImport, type ClassicImport, type ImportBatch, type ImportPreview,
 } from './classicImportApi';
 
 export function ClassicImportPanel() {
+  const [database,setDatabase]=useState<File|null>(null);
+  const [settings,setSettings]=useState<File|null>(null);
   const [document, setDocument] = useState<ClassicImport | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [batches, setBatches] = useState<ImportBatch[]>([]);
@@ -39,6 +41,22 @@ export function ClassicImportPanel() {
     } finally { setBusy(false); }
   }
 
+  function selectRaw(kind:'database'|'settings',event:ChangeEvent<HTMLInputElement>){
+    const file=event.target.files?.[0]??null;
+    if(kind==='database')setDatabase(file);else setSettings(file);
+    setDocument(null);setPreview(null);setError('');setNotice('');
+  }
+  async function prepareRaw(){
+    if(!database||!settings||busy)return;
+    setBusy(true);setError('');setNotice('');setDocument(null);setPreview(null);
+    try{
+      const parsed=await convertClassicFiles(database,settings);
+      const result=await previewClassicImport(parsed);
+      setDocument(parsed);setPreview(result);
+    }catch(e){setError(e instanceof Error?e.message:'Classic-Importvorschau fehlgeschlagen.');}
+    finally{setBusy(false);}
+  }
+
   async function commit() {
     if (!document || !preview || busy) return;
     if (!window.confirm('Altdaten jetzt für dein Benutzerkonto importieren? Bitte vorher PostgreSQL-Backup erstellen.')) return;
@@ -68,13 +86,23 @@ export function ClassicImportPanel() {
     <p>Übernimm Aufgaben, Zeitsegmente, abgeschlossene Aufgaben-Zeitbuchungen und Tagesmarker
       aus der SQLite-Datenbank von Plenaro Classic. Alte Ticketbuchungen, Monatskorrekturen und
       Zusatzfelder landen getrennt in einem nur lesbaren Archiv. Nur für dein Benutzerkonto.</p>
-    <p className="um-hint">Der Konverter liegt im GitHub-Repository unter <code>tools/export_classic.py</code>.
-      Er liest eine Kopie von <code>TaskTool.db</code> lokal und bereinigt die
-      <code> settings.json</code>. Die rohe SQLite-Datei und Passwörter werden nicht hochgeladen.</p>
-    <pre className="classic-import-command">python tools/export_classic.py TaskTool.db -s settings.json -o plenaro-import.json</pre>
-    <label className="classic-import-upload"><FileJson2 size={16}/>Bereinigte Importdatei auswählen
-      <input type="file" accept=".json,application/json" disabled={busy} onChange={e => void chooseFile(e)}/>
+    <p className="um-hint">Classic zuerst vollständig schließen, damit alle SQLite-Änderungen gespeichert sind.
+      Wähle die beiden Originaldateien aus dem Classic-Verzeichnis. Plenaro liest settings.json lokal
+      und überträgt nur freigegebene Einstellungen. Die Datenbank wird auf dem eigenen Server
+      automatisch konvertiert; es folgt eine Vorschau. Zugangsdaten müssen neu eingegeben werden.</p>
+    <label className="classic-import-upload"><DatabaseBackup size={16}/>TaskTool.db auswählen
+      <input type="file" accept=".db,.sqlite,.sqlite3" disabled={busy} onChange={e=>selectRaw('database',e)}/>
     </label>
+    <label className="classic-import-upload"><FileJson2 size={16}/>settings.json auswählen
+      <input type="file" accept=".json,application/json" disabled={busy} onChange={e=>selectRaw('settings',e)}/>
+    </label>
+    <button type="button" className="button button-primary" disabled={busy||!database||!settings}
+      onClick={()=>void prepareRaw()}>Dateien prüfen und Importvorschau anzeigen</button>
+    <details><summary>Alternativ bereits konvertierte Importdatei verwenden</summary>
+      <label className="classic-import-upload"><FileJson2 size={16}/>Bereinigte Importdatei auswählen
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={e => void chooseFile(e)}/>
+      </label>
+    </details>
     {busy && <p role="status">Importdaten werden geprüft oder verarbeitet …</p>}
     {error && <p role="alert" className="um-feedback failure">{error}</p>}
     {notice && <p role="status" className="um-feedback success">{notice}</p>}

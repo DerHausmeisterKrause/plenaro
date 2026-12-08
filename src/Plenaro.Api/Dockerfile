@@ -19,7 +19,7 @@ RUN dotnet publish src/Plenaro.Api/Plenaro.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # Npgsql requires GSSAPI native runtime library during CLI/setup-token as well
 # as normal ASP.NET startup. Keep Debian runtime dependencies explicit.
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 python3 tzdata \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
@@ -28,6 +28,7 @@ COPY --from=frontend /frontend/dist/ /app/wwwroot/
 # An optional, read-only internal CA is merged with the OS bundle at runtime.
 # Runs as APP_UID: no root process, no image-embedded company certificates.
 COPY src/Plenaro.Api/entrypoint.sh /app/entrypoint.sh
+COPY tools/export_classic.py /app/tools/export_classic.py
 ENV ASPNETCORE_HTTP_PORTS=8080
 USER $APP_UID
 EXPOSE 8080
