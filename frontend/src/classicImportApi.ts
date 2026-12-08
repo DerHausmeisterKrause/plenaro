@@ -98,13 +98,13 @@ export async function undoClassicImport(id: string): Promise<void> {
 export function parseClassicFile(content: string): ClassicImport {
   let data: unknown;
   try { data = JSON.parse(content); }
-  catch { throw new Error('Ungültige JSON-Datei. Verwende den Classic-Konverter.'); }
+  catch { throw new Error('Ungültige Importdatei. Bitte die Classic-Originaldateien oder einen gültigen Export auswählen.'); }
   if (!data || typeof data !== 'object') throw new Error('Ungültige Importdatei.');
   const doc = data as Partial<ClassicImport>;
   if (![1, 2].includes(doc.formatVersion ?? -1) || !doc.sourceId ||
       !Array.isArray(doc.tasks) || !Array.isArray(doc.segments) ||
       !Array.isArray(doc.timeEntries) || !Array.isArray(doc.dayMarkers))
-    throw new Error('Unbekanntes Exportformat. Verwende tools/export_classic.py.');
+    throw new Error('Unbekanntes Importformat. Bitte TaskTool.db und settings.json auswählen.');
   return doc as ClassicImport;
 }
 

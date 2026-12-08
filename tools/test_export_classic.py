@@ -101,6 +101,31 @@ class ClassicExportTest(unittest.TestCase):
             self.assertNotIn("secret-user", content)
             self.assertNotIn("TicketSystemUsername", content)
             self.assertNotIn("07:55", content)
+            # The exact Linux server mode must produce the same allowed data.
+            if sys.platform.startswith("linux"):
+                server_output = root / "server.json"
+                before = database.read_bytes()
+                run = subprocess.run([sys.executable, "-I", str(SCRIPT), str(database),
+                                      "-s", str(settings), "-o", str(server_output),
+                                      "--server-import", "--fallback-source-id", "classic-owner-test"],
+                                     capture_output=True, text=True, timeout=30)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                server_payload = json.loads(server_output.read_text(encoding="utf-8"))
+                self.assertEqual(server_payload, payload)
+                self.assertEqual(database.read_bytes(), before)
+                self.assertNotIn("VERY_PRIVATE_PASSWORD", server_output.read_text())
+                # A hostile database must not substitute a view for a Classic table.
+                malicious = root / "view.db"
+                with sqlite3.connect(malicious) as forged:
+                    forged.executescript("CREATE TABLE schema_version(version INTEGER);"
+                                         "INSERT INTO schema_version VALUES(32);"
+                                         "CREATE TABLE work_days(day TEXT);"
+                                         "CREATE VIEW tasks AS SELECT 1 AS id;")
+                run = subprocess.run([sys.executable, "-I", str(SCRIPT), str(malicious),
+                                      "-s", str(settings), "-o", str(root / "bad.json"),
+                                      "--server-import"], capture_output=True, text=True, timeout=30)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertFalse((root / "bad.json").exists())
             # Exporter never modifies the source file.
             con = sqlite3.connect(database)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 1)

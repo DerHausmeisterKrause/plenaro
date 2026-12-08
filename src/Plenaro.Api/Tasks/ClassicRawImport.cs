@@ -72,14 +72,15 @@ public static class ClassicRawImport
                 "--server-import","--fallback-source-id","classic-"+owner.ToString("N")})
                 info.ArgumentList.Add(value);
             using var process=Process.Start(info)??throw new InvalidOperationException();
-            var stdout=process.StandardOutput.BaseStream.CopyToAsync(Stream.Null,ct);
-            var stderr=process.StandardError.BaseStream.CopyToAsync(Stream.Null,ct);
+            var stdout=process.StandardOutput.BaseStream.CopyToAsync(Stream.Null,CancellationToken.None);
+            var stderr=process.StandardError.BaseStream.CopyToAsync(Stream.Null,CancellationToken.None);
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             try{await process.WaitForExitAsync(timeout.Token);}
             catch(OperationCanceledException){
                 if(!process.HasExited)process.Kill(entireProcessTree:true);
                 await process.WaitForExitAsync(CancellationToken.None);
+                await Task.WhenAll(stdout,stderr);
                 if(ct.IsCancellationRequested)throw;
                 return Results.BadRequest(new{error="Zeitlimit beim Lesen der Classic-Datenbank. Datei prüfen oder kleinere Datenbank verwenden."});
             }
@@ -95,7 +96,8 @@ public static class ClassicRawImport
         }catch(Exception e) when(e is IOException or InvalidDataException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception){
             return Results.BadRequest(new{error="Classic-Dateien konnten nicht sicher gelesen werden."});
         }finally{
-            try{if(dir is not null)Directory.Delete(dir,true);}finally{ConversionSlots.Release();}
+            try{if(dir is not null)Directory.Delete(dir,true);}
+            finally{ConversionSlots.Release();}
         }
     }
 }
