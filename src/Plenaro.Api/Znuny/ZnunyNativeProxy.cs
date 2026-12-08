@@ -82,12 +82,12 @@ public sealed partial class ZnunyNativeProxy(IConfiguration configuration)
             StartRequest input,HttpContext ctx,IAntiforgery anti,
             UserManager<ApplicationUser> users,SecretVault vault,
             ZnunyTicketVisibility visibility,
-            ZnunyNativeProxy proxy,ILogger<ZnunyNativeProxy> logger,
+            ZnunyNativeProxy proxy,ILogger<ZnunyNativeProxy> logger,IConfiguration config,
             CancellationToken ct)=>{
             try{await anti.ValidateRequestAsync(ctx);}
             catch(AntiforgeryValidationException){return Results.BadRequest(
                 new{error="Ungültiger Sicherheitstoken."});}
-            if(!proxy.Origins(out var parent,out var external))
+            if(!proxy.Origins(out _,out var external))
                 return Results.Conflict(new{error="Native HTML-Ansicht ist nicht konfiguriert."});
             // A trusted front-door reverse proxy can normalize Host to its
             // internal upstream name. Browser POSTs still carry the original
@@ -99,7 +99,7 @@ public sealed partial class ZnunyNativeProxy(IConfiguration configuration)
                     error="Die Plenaro-Verbindung wird nicht als HTTPS erkannt.",
                     code="application-https-required"
                 });
-            if(!AllowedStartOrigin(ctx.Request,parent))
+            if(!TrustedPortalOrigins.Allows(ctx.Request,config))
                 return Results.BadRequest(new{
                     error="Die öffentliche Plenaro-Adresse stimmt nicht mit "+
                         "der konfigurierten Anwendungsadresse überein.",
@@ -227,7 +227,8 @@ public sealed partial class ZnunyNativeProxy(IConfiguration configuration)
         ctx.Response.Headers["Referrer-Policy"]=ctx.Request.Path==BootstrapPath?
             "no-referrer":"same-origin";
         ctx.Response.Headers["Content-Security-Policy"]=
-            BrowserContentSecurityPolicy(parent);
+            BrowserContentSecurityPolicy(parent)+string.Concat(TrustedPortalOrigins.Get(configuration)
+                .Where(x=>x.Host!=parent.Host).Select(x=>" "+x.GetLeftPart(UriPartial.Authority)));
         // Upstream X-Frame-Options is deliberately NOT forwarded. The
         // administrator explicitly allows embedding from the configured parent.
         if(ctx.Request.Path==BootstrapPath){

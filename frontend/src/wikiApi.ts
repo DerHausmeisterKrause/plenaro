@@ -22,6 +22,10 @@ async function request<T>(path:string,method='GET',data?:unknown):Promise<T>{
     ...(data!==undefined?{body:JSON.stringify(data)}:{})
   });
   if(!response.ok){
+    if(response.status===429){
+      const retry=response.headers?.get('Retry-After');
+      throw new Error('Zu viele Wiki-Anmeldeversuche. '+(retry&&/^\d+$/.test(retry)?'Erneut versuchen in '+retry+' Sekunden.':'Bitte kurz abwarten.'));
+    }
     const details=await response.json().catch(()=>({})) as {error?:string;detail?:string};
     throw new Error(details.error||details.detail||
       'Wiki-Anfrage fehlgeschlagen (HTTP '+response.status+').');

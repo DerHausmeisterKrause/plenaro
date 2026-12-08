@@ -385,6 +385,12 @@ builder.Services.AddRateLimiter(options =>
     // Ticket conversation reads can occur from several open task tabs.
     // Keep a bounded per-user limit, but no longer count inline images and
     // ticket attachments against that same quota.
+    foreach(var policy in new[]{"wiki-start","favorite-start"})
+        options.AddPolicy(policy,context=>RateLimitPartition.GetFixedWindowLimiter(
+            AuthenticatedRateLimitKey.For(context),
+            _=>new FixedWindowRateLimiterOptions{
+                PermitLimit=10,Window=TimeSpan.FromMinutes(5),QueueLimit=0,AutoReplenishment=true
+            }));
     options.AddPolicy("znuny-ticket-read", context => RateLimitPartition.GetFixedWindowLimiter(
         AuthenticatedRateLimitKey.For(context),
         _ => new FixedWindowRateLimiterOptions {
