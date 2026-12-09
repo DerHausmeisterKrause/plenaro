@@ -344,47 +344,41 @@ public sealed partial class ZnunyNativeProxy
                 StringComparison.OrdinalIgnoreCase);
     }
 
-    // Znuny 7.3's reply templates are already rendered as real <option>
-    // elements by AgentTicketCompose. The Modernize widget can get stuck
-    // loading inside an embedded portal. Use the existing native select only
-    // for the original Reply/ReplyAll forms; retain all values, IDs, hidden
-    // fields, and Znuny's normal change handler (no invented template IDs).
+    // Znuny's Modernize widget hides the original select. For existing-ticket
+    // action forms inside the native proxy, retain the actual server select:
+    // Core.AJAX.UpdateFormElements updates its options independently of
+    // Modernize, including fields initially empty until a dependency changes.
+    // Keep all names, IDs, options, validation classes, data attributes,
+    // multiple/disabled state and the original change/submit handlers.
     private static readonly Regex SelectTagPattern=new(
         @"<select\b(?<attrs>[^>]*)>",
         RegexOptions.Compiled|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(2));
+    private static readonly Regex TicketActionPattern=new(
+        @"\AAgentTicket[A-Za-z0-9]+\z",
+        RegexOptions.Compiled|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
 
-    internal static string NativeReplySelects(string html)
+    internal static string NativeTicketSelects(string html)
     {
-        if(!html.Contains("ResponseID",StringComparison.OrdinalIgnoreCase)||
-           !html.Contains("AgentTicketCompose",StringComparison.OrdinalIgnoreCase))
+        if(!html.Contains("Modernize",StringComparison.Ordinal)||
+           !html.Contains("AgentTicket",StringComparison.Ordinal)||
+           !html.Contains("TicketID",StringComparison.OrdinalIgnoreCase))
             return html;
         return FormPattern.Replace(html,form=>{
             var body=form.Groups["body"].Value;
             var inputs=InputPattern.Matches(body);
-            // Older/custom OTRS skins use different IDs. Identify real
-            // compose forms by their original hidden Action, TicketID and
-            // ArticleID, not by a guessed DOM ID or translated label.
-            bool HasField(string name,string? value=null)=>inputs.Any(input=>
-                string.Equals(Attribute(input.Groups["attrs"].Value,"name"),name,
-                    StringComparison.OrdinalIgnoreCase) &&
-                (value is null||string.Equals(Attribute(input.Groups["attrs"].Value,"value"),
-                    value,StringComparison.OrdinalIgnoreCase)));
-            if(!HasField("Action","AgentTicketCompose")||
-               !HasField("TicketID")||!HasField("ArticleID"))return form.Value;
+            string? Field(string name)=>inputs
+                .Where(input=>string.Equals(Attribute(input.Groups["attrs"].Value,"name"),
+                    name,StringComparison.OrdinalIgnoreCase))
+                .Select(input=>Attribute(input.Groups["attrs"].Value,"value"))
+                .FirstOrDefault();
+            var action=Field("Action");
+            var ticket=Field("TicketID");
+            if(action is null||!TicketActionPattern.IsMatch(action)||
+               string.IsNullOrEmpty(ticket)||!ticket.All(char.IsAsciiDigit)||
+               ticket.All(c=>c=='0'))return form.Value;
             return SelectTagPattern.Replace(form.Value,select=>{
                 var attrs=select.Groups["attrs"].Value;
-                if(!string.Equals(Attribute(attrs,"name"),"ResponseID",
-                    StringComparison.OrdinalIgnoreCase))return select.Value;
-                // Keep truly asynchronous placeholders intact. Only bypass
-                // the visual widget if the server provided a real template.
-                var contentStart=select.Index+select.Length;
-                var contentEnd=form.Value.IndexOf("</select",contentStart,
-                    StringComparison.OrdinalIgnoreCase);
-                if(contentEnd<contentStart||!Regex.IsMatch(
-                    form.Value[contentStart..contentEnd],
-                    @"<option\b[^>]*\bvalue\s*=\s*(?:""[1-9][0-9]*""|'[1-9][0-9]*'|[1-9][0-9]*(?=[\s>]))",
-                    RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,
-                    TimeSpan.FromMilliseconds(100)))return select.Value;
+                if(string.IsNullOrWhiteSpace(Attribute(attrs,"name")))return select.Value;
                 var classes=AttributePattern.Matches(attrs).FirstOrDefault(m=>
                     m.Groups["name"].Value.Equals("class",StringComparison.OrdinalIgnoreCase));
                 if(classes is null)return select.Value;
@@ -401,10 +395,10 @@ public sealed partial class ZnunyNativeProxy
 
     // Some agent updates return HTML inside JSON strings. Decode structurally
     // rather than using regex on escaped JSON; leave unrelated values intact.
-    private static string NativeReplyJson(string json)
+    private static string NativeTicketSelectJson(string json)
     {
-        if(!json.Contains("ResponseID",StringComparison.OrdinalIgnoreCase)||
-           !json.Contains("AgentTicketCompose",StringComparison.OrdinalIgnoreCase))return json;
+        // No raw substring prefilter: escaped JSON may encode the relevant
+        // text using Unicode escapes. Only recognized ticket forms are changed.
         try{
             var node=System.Text.Json.Nodes.JsonNode.Parse(json);
             bool changed=false;
@@ -412,7 +406,7 @@ public sealed partial class ZnunyNativeProxy
             {
                 if(current is System.Text.Json.Nodes.JsonValue value &&
                    value.TryGetValue<string>(out var html)){
-                    var next=NativeReplySelects(html);
+                    var next=NativeTicketSelects(html);
                     if(next!=html){changed=true;return System.Text.Json.Nodes.JsonValue.Create(next);}
                 }else if(current is System.Text.Json.Nodes.JsonObject obj){
                     foreach(var key in obj.Select(x=>x.Key).ToArray()){
@@ -430,6 +424,19 @@ public sealed partial class ZnunyNativeProxy
             var result=Visit(node);
             return changed?result!.ToJsonString():json;
         }catch(System.Text.Json.JsonException){return json;}
+    }
+
+    internal static string AdaptTicketSelectResponse(string body,string? contentType)
+    {
+        var media=contentType?.Split(';',2)[0].Trim().ToLowerInvariant();
+        if(media is "application/json" or "text/json")return NativeTicketSelectJson(body);
+        if(media=="text/plain"){
+            var prefix=body.AsSpan().TrimStart(" \t\r\n\uFEFF".AsSpan());
+            if(!prefix.IsEmpty&&prefix[0] is '{' or '[')
+                return NativeTicketSelectJson(body);
+        }
+        return media is "text/html" or "application/xhtml+xml" or "text/plain"
+            ?NativeTicketSelects(body):body;
     }
 
     private static bool PotentialHtmlMime(string? media)=>media is null or
@@ -610,16 +617,11 @@ public sealed partial class ZnunyNativeProxy
                 if(response.IsSuccessStatusCode &&
                    response.Content.Headers.ContentDisposition is null &&
                    target.AbsolutePath.Equals(session.Entry.AbsolutePath,StringComparison.OrdinalIgnoreCase)){
-                    var media=type?.MediaType;
-                    var adapted=media is "application/json" or "text/json"
-                        ?NativeReplyJson(changed):
-                        (ctx.Response.ContentType?.StartsWith("text/html",
-                            StringComparison.OrdinalIgnoreCase)==true||
-                         media is "application/xhtml+xml" or "text/plain")
-                            ?NativeReplySelects(changed):changed;
+                    var adapted=AdaptTicketSelectResponse(changed,
+                        ctx.Response.ContentType??type?.MediaType);
                     if(adapted!=changed)
                         ctx.RequestServices.GetRequiredService<ILogger<ZnunyNativeProxy>>()
-                            .LogInformation("Znuny native reply select adapted; HTTP {Status}",
+                            .LogInformation("Znuny native ticket action selects adapted; HTTP {Status}",
                                 (int)response.StatusCode);
                     changed=adapted;
                 }

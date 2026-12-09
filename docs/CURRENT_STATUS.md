@@ -1,3 +1,13 @@
+## 09.12.2026 – Phase 7/7: Native Znuny-Auswahlfelder in Ticketaktionen
+
+- [x] Alte WPF-Ticketansicht und Znuny 7.3.8 Core.UI.InputFields / Core.AJAX sowie Move-/Compose-Formulare geprüft.
+- [x] Bisherige Reply/ReplyAll-Umgehung von Modernize auf echte AgentTicket-Formulare mit gültiger TicketID erweitert: Queue, Besitzer, Status, dynamische Felder (z. B. Auftrag), Vorlagen, Mehrfachauswahl. Auch zunächst leere/abhängige native Selects bleiben durch Znunys eigene AJAX-Updates befüllbar.
+- [x] Originale IDs, Optionen, Auswahl, Validierung, Eventhandler, Zugriffsrechte, Schreiboperationen und Popup-Sandbox bleiben erhalten; keine künstlichen Optionen. Andere Formulare, JS und reine AJAX-Daten bleiben unverändert. Vollständige HTML-Formulare in JSON (auch falsch als text/plain markiert) werden ebenfalls behandelt.
+- [x] Regressionstests für Move/Compose/abhängige Felder/JSON ergänzt.
+- [ ] CI und produktive Abnahme mit echten Auftragswerten, Verschieben und Antworten. Bei verbleibenden Fehlern genaue AJAX-Status/MIME und tatsächliche Formularstruktur prüfen; keine globalen Browser-Sicherheitsregeln lockern.
+
+---
+
 ## 08.12.2026 – Phase 7/7: Direkter Classic-Import und zusätzliche Portal-Origin
 
 - [x] WPF-SQLite/SettingsService und bestehendes Exportformat geprüft. Direkter Upload TaskTool.db + settings.json, automatische Konvertierung im Webcontainer; Vorschau, Eigentümerprüfung, Transaktion, Archiv und Rücknahme bleiben erhalten. Vorher Classic schließen; keine DPAPI-Passwörter oder Live-Integrationsverknüpfungen übernehmen.
