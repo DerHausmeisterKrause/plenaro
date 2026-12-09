@@ -1984,7 +1984,7 @@ Assert(!Navigation("GET","text/html","empty","/otrs/index.pl",
 Assert(!Navigation("GET","text/html",null,"/otrs/index.pl",
     "?Action=AgentTicketZoom;Subaction=ArticleUpdate",mode:"same-origin"),
     "same-origin AJAX GET is not a document");
-var nativeReplySelects=proxyType.GetMethod("NativeReplySelects",
+var nativeReplySelects=proxyType.GetMethod("NativeTicketSelects",
     BindingFlags.Static|BindingFlags.NonPublic)!;
 string NativeSelects(string html)=>(string)nativeReplySelects.Invoke(null,new object[]{html})!;
 const string replySelectHtml="""
@@ -2021,9 +2021,57 @@ const string pendingReply="""
     <input name="TicketID" value="123"><input name="ArticleID" value="42">
     <select name="ResponseID" class="Modernize"><option value="0">Loading ...</option></select></form>
     """;
-Assert(NativeSelects(pendingReply)==pendingReply,
-    "actual asynchronous placeholders are not replaced with invented template options");
-var replyJsonMethod=proxyType.GetMethod("NativeReplyJson",
+var pendingNative=NativeSelects(pendingReply);
+Assert(pendingNative.Contains("class=\"\"") &&
+    pendingNative.Contains("<option value=\"0\">Loading ...</option>") &&
+    NativeSelects(pendingNative)==pendingNative,
+    "pending reply keeps its actual placeholder and native control for later AJAX options");
+const string ticketActionForms="""
+    <form id="MoveTicketToQueue">
+      <input type="hidden" name="Action" value="AgentTicketMove">
+      <input type="hidden" name="TicketID" value="123">
+      <select id="DestQueueID" name="DestQueueID" class="Modernize Validate_Required" data-tree="true">
+        <option value="">-</option><option value="7">IT</option><option disabled value="9">Restricted</option>
+      </select>
+      <select id="NewUserID" name="NewUserID" class="Modernize" disabled></select>
+      <select name="DynamicField_Order" class="Modernize Validate_Required" onchange="updateOrder()">
+        <option value="project-A" selected>Auftrag A</option>
+      </select>
+    </form>
+    <form id="Compose">
+      <input name="Action" value="AgentTicketCompose"><input name="TicketID" value="123">
+      <select name="StateID" class="Modernize Validate_Required"><option value="1">open</option></select>
+      <select name="InformAgent" class="Modernize Small" multiple size="4"><option value="5" selected>Agent</option></select>
+    </form>
+    <form><input name="Action" value="AdminQueue"><input name="TicketID" value="123"><select name="QueueID" class="Modernize"></select></form>
+    <form><input name="Action" value="AgentTicketMove"><input name="TicketID" value="0"><select name="DestQueueID" class="Modernize"></select></form>
+    """;
+var ticketActionNative=NativeSelects(ticketActionForms);
+Assert(ticketActionNative.Contains("name=\"DestQueueID\" class=\"Validate_Required\" data-tree=\"true\"") &&
+    ticketActionNative.Contains("name=\"NewUserID\" class=\"\" disabled") &&
+    ticketActionNative.Contains("name=\"DynamicField_Order\" class=\"Validate_Required\" onchange=\"updateOrder()\"") &&
+    ticketActionNative.Contains("name=\"StateID\" class=\"Validate_Required\"") &&
+    ticketActionNative.Contains("name=\"InformAgent\" class=\"Small\" multiple size=\"4\"") &&
+    ticketActionNative.Contains("<option disabled value=\"9\">Restricted</option>") &&
+    ticketActionNative.Contains("<option value=\"project-A\" selected>Auftrag A</option>") &&
+    ticketActionNative.Contains("name=\"QueueID\" class=\"Modernize\"") &&
+    ticketActionNative.Contains("value=\"0\"><select name=\"DestQueueID\" class=\"Modernize\"") &&
+    NativeSelects(ticketActionNative)==ticketActionNative,
+    "move, owner, dynamic fields, compose state and multiple selections retain real values and validation; admin and invalid forms unchanged");
+var adaptSelectResponse=proxyType.GetMethod("AdaptTicketSelectResponse",BindingFlags.Static|BindingFlags.NonPublic)!;
+string AdaptSelectResponse(string body,string mime)=>(string)adaptSelectResponse.Invoke(null,new object[]{body,mime})!;
+var actionJson=System.Text.Json.JsonSerializer.Serialize(new{html=ticketActionForms,DestQueueID=new[]{new[]{"7","IT","0","1"}}});
+using(var actionParsed=System.Text.Json.JsonDocument.Parse(AdaptSelectResponse(actionJson,"text/plain; charset=utf-8"))){
+    Assert(actionParsed.RootElement.GetProperty("html").GetString()==ticketActionNative &&
+        actionParsed.RootElement.GetProperty("DestQueueID")[0][0].GetString()=="7",
+        "JSON with mislabelled text MIME keeps AJAX option arrays and adapts complete ticket forms");
+}
+const string ajaxOptions="[[\"7\",\"IT\",0,1,0],[\"9\",\"Other\",0,0,1]]";
+Assert(AdaptSelectResponse(ajaxOptions,"application/json")==ajaxOptions &&
+    AdaptSelectResponse(ticketActionForms,"text/javascript")==ticketActionForms &&
+    AdaptSelectResponse(ticketActionForms,"text/html; charset=utf-8")==ticketActionNative,
+    "native AJAX option payloads and JS remain byte-identical; only HTML forms adapted");
+var replyJsonMethod=proxyType.GetMethod("NativeTicketSelectJson",
     BindingFlags.Static|BindingFlags.NonPublic)!;
 var replyJson=System.Text.Json.JsonSerializer.Serialize(new{html=replySelectHtml,number=42});
 var adaptedJson=(string)replyJsonMethod.Invoke(null,new object[]{replyJson})!;
