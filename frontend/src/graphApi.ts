@@ -102,7 +102,7 @@ export function safeOutlookLink(value:string|null):string|null{
 }
 
 export type OutlookPerson={name:string;email:string};
-export type OutlookSchedule={email:string;slots:string|null};
+export type OutlookSchedule={email:string;slots:string|null;organizer?:boolean};
 async function schedulingPost<T>(route:string,body:unknown,signal:AbortSignal):Promise<T>{
   const csrf=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store',signal});
   if(!csrf.ok)throw new Error('Sicherheitstoken nicht verfügbar.');
@@ -116,6 +116,6 @@ async function schedulingPost<T>(route:string,body:unknown,signal:AbortSignal):P
 export function searchOutlookPeople(query:string,signal:AbortSignal){
   return schedulingPost<OutlookPerson[]>('people',{query},signal);
 }
-export function readOutlookAvailability(addresses:string[],start:Date,end:Date,signal:AbortSignal){
-  return schedulingPost<OutlookSchedule[]>('availability',{addresses,start:start.toISOString(),end:end.toISOString()},signal);
+export function readOutlookAvailability(addresses:string[],start:Date,end:Date,signal:AbortSignal,includeOrganizer=false){
+  return schedulingPost<OutlookSchedule[]>('availability',{addresses,start:start.toISOString(),end:end.toISOString(),includeOrganizer},signal);
 }
