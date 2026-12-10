@@ -316,7 +316,7 @@ beforeEach(() => {
     if(path==='/api/v1/graph/calendar/availability'){
       const body=JSON.parse(String(options?.body));
       const n=(Date.parse(body.end)-Date.parse(body.start))/900000;
-      return {ok:true,status:200,json:async()=>body.addresses.map((email:string)=>({email,slots:email==='alex@example.org'?'0'.repeat(38)+'22'+'0'.repeat(n-40):null}))};
+      return {ok:true,status:200,json:async()=>[...(body.includeOrganizer?[{email:'organizer@example.org',slots:'0'.repeat(n),organizer:true}]:[]),...body.addresses.map((email:string)=>({email,slots:email==='alex@example.org'?'0'.repeat(38)+'22'+'0'.repeat(n-40):null}))]};
     }
     if(path==='/api/v1/graph/calendar/events'&&options?.method==='POST')return {
       ok:true,status:200,json:async()=>({id:'created-outlook-event'}),
