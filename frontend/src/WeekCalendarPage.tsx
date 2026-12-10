@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Cloud, GripVertical, Link2, RefreshCw, Save, Unplug } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Cloud, GripVertical, Link2, RefreshCw, Save, Unplug } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { OutlookAppointmentDialog } from './OutlookAppointmentDialog';
+import { safeOutlookLink } from './graphApi';
 import { WeekDayMarkerControls } from './WeekDayMarkerControls';
 import { calendarNowLine } from './calendarNowLine';
 import { getMonthMarkers, type DayMarker } from './dayMarkersApi';
@@ -42,6 +44,8 @@ export function WeekCalendarPage() {
   const [calendarSync,setCalendarSync]=useState<{pending:number;errors:number}|null>(null);
   const [localError, setLocalError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [appointment,setAppointment]=useState<{day:string;hour:number;minute:number}|null>(null);
+  const [appointmentNotice,setAppointmentNotice]=useState('');
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [clock,setClock]=useState(()=>new Date());
@@ -136,6 +140,12 @@ export function WeekCalendarPage() {
     if (graphResult === 'connected') setRefresh(n => n + 1);
     if (graphResult === 'failed') setGraphError('Outlook-Verbindung fehlgeschlagen oder abgebrochen.');
   }, [graphResult]);
+
+  function createAppointment(day:string,hour=9,minute=0){
+    setSelectedDay(day);
+    if(!graph?.connected)return;
+    setAppointmentNotice('');setAppointment({day,hour,minute});
+  }
 
   function chooseSegment(segment: TaskSegment) {
     setSelectedSegmentId(segment.id);
@@ -254,6 +264,9 @@ export function WeekCalendarPage() {
         <p>Dein Plenaro-Kalender mit Aufgaben- und Ticketsegmenten. Bei verbundener Microsoft-365-Anmeldung werden Segmenttermine in Outlook synchronisiert.</p>
       </div>
       <div className="classic-week-controls">
+        <button type="button" className="button button-primary" disabled={!graph?.connected}
+          title={graph?.connected?'Outlook-Termin erstellen':'Zuerst Outlook verbinden'}
+          onClick={()=>createAppointment(selectedDay)}><CalendarPlus size={16}/> Neuer Termin</button>
         <button type="button" className="button button-secondary" aria-label="Vorherige Woche"
           onClick={() => setWeekStart(v => plusDays(v, -7))}><ChevronLeft size={18}/></button>
         <button type="button" className="button button-secondary" onClick={() => setWeekStart(startOfWeek(new Date()))}>Diese Woche</button>
@@ -276,11 +289,12 @@ export function WeekCalendarPage() {
     </div>
     {calendarSync&&calendarSync.pending>0&&<p role="status" className="um-hint">Outlook: {calendarSync.pending} Änderung(en) ausstehend.</p>}
     {calendarSync&&calendarSync.errors>0&&<p role="alert" className="um-feedback failure">Outlook: {calendarSync.errors} Synchronisierungsfehler (einschließlich möglicher Löschungen). Kalender und Microsoft-365-Schreibberechtigung prüfen; fehlerhafte Aufträge werden erneut geprüft.</p>}
+    {appointmentNotice&&<p role="status" className="um-feedback success">{appointmentNotice}</p>}
     {localError && <p role="alert" className="um-feedback failure">{localError}</p>}
     {moveError && <p role="alert" className="um-feedback failure">{moveError}</p>}
     {moveNotice && <p role="status" className="um-feedback success">{moveNotice}</p>}
-    <p className="um-hint classic-drag-hint">Lokale Zeitsegmente mit dem Griff in ein anderes Stundenfeld ziehen (30-Minuten-Raster).
-      Alternativ ein Segment anklicken und im Tagesdetail per Formular verschieben. Outlook-Termine sind nicht verschiebbar.</p>
+    <p className="um-hint classic-drag-hint">In ein freies Zeitfenster klicken, um einen Outlook-Termin anzulegen (30-Minuten-Raster).
+      Lokale Zeitsegmente lassen sich weiterhin per Griff ziehen oder im Tagesdetail verschieben.</p>
     {graphError && <p role="alert" className="um-feedback failure">Outlook: {graphError} – lokale Planung bleibt verfügbar.</p>}
     {hasMore && <p role="status" className="um-feedback failure">Outlook liefert weitere Termine. Die erste Graph-Version zeigt maximal 100 pro Woche.</p>}
 
@@ -334,9 +348,10 @@ export function WeekCalendarPage() {
                     setHover(null); setDragId(null);
                     if (selected && !moving) void moveSegment(selected, date, hour, minute);
                   }}>
-                  <button type="button" className="classic-calendar-slot-select"
-                    aria-label={`${fmtDay(day)}, ${String(hour).padStart(2, '0')} Uhr auswählen`}
-                    onClick={() => setSelectedDay(date)}>+ Zeitfeld</button>
+                  {([0,30] as const).map(minute=><button type="button" key={minute}
+                    className={'classic-calendar-slot-select slot-half-'+minute}
+                    aria-label={fmtDay(day)+', '+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')+(graph?.connected?' Termin erstellen':' auswählen')}
+                    onClick={()=>createAppointment(date,hour,minute)}/> )}
                   {slotSegments.map(segment =>
                     <button type="button" draggable={!moving} className={`classic-calendar-event classic-calendar-task-segment classic-draggable-segment${selectedSegmentId === segment.id ? ' is-picked' : ''}`}
                       key={segment.id} title="Zum Verschieben ziehen oder für genaue Uhrzeit auswählen"
@@ -431,10 +446,13 @@ export function WeekCalendarPage() {
           <h3>Outlook-Termine</h3>
           {selectedEvents.length ? selectedEvents.map(e => <div key={e.id} className="classic-day-entry">
             <strong>{e.subject || 'Termin'}</strong>
-            <small>{e.isAllDay ? 'Ganztägig' : formatClock(e.start)}</small>
+            <small>{e.isAllDay ? 'Ganztägig' : formatClock(e.start)+'–'+formatClock(e.end)}{e.location?' · '+e.location:''}</small>
+            {safeOutlookLink(e.webLink)&&<a className="classic-text-action" href={safeOutlookLink(e.webLink)!} target="_blank" rel="noopener noreferrer">In Outlook öffnen</a>}
           </div>) : <p className="um-hint">Keine Outlook-Termine.</p>}
         </>}
       </aside>
     </div>
+    {appointment&&<OutlookAppointmentDialog {...appointment} onClose={()=>setAppointment(null)}
+      onCreated={()=>{setAppointment(null);setAppointmentNotice('Outlook-Termin erstellt. Teilnehmer erhalten gegebenenfalls eine Einladung.');setRefresh(n=>n+1);}}/>}
   </div>;
 }

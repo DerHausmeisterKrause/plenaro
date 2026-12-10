@@ -1,3 +1,9 @@
+# Outlook-Termine direkt erstellen (10.12.2026)
+
+In der Wochenplanung über „Neuer Termin“ oder ein freies halbstündiges Kalenderfeld öffnen. Betreff, Datum/Uhrzeit, ganztägig, Ort, Beschreibung, Belegtstatus, Erinnerung, erforderliche/optionale Teilnehmer per E-Mail und optional Teams. Speichern/Einladung senden erstellt über POST /api/v1/graph/calendar/events einen echten Termin in /me/calendar/events mit delegiertem Calendars.ReadWrite. Microsoft verschickt Einladungen. Keine zusätzliche Mailfunktion, keine App-Berechtigungen oder weiteren Container. Die vorhandene Microsoft-Verbindung muss Schreibzugriff freigegeben haben; gegebenenfalls erneut verbinden. Zeitgebundene Termine nutzen UTC-Instants; ganztägige Termine Berlin mit exklusivem Enddatum. Stabile transactionId, kein automatisches Wiederholen nach unklarem Status. Keine Bearbeitung/Löschung beliebiger vorhandener Meetings im ersten Schritt: „In Outlook öffnen“ in Tagesdetails. Adressbuch, Frei/Gebucht-Planungsassistent, Serien, visuelle Dauerblöcke und Drag/Resize gewöhnlicher Outlook-Termine bleiben offen. Bestehende Segment- und HO-Synchronisierung unverändert.
+
+--- 
+
 # Phase 4: Outlook-Kalender lesen (Microsoft Graph)
 
 Dieser Meilenstein ergänzt den bereits implementierten, optionalen Microsoft-Entra-Login um **delegierten Lesezugriff** auf den eigenen Outlook-Kalender. Die UI erscheint unter **Woche**.

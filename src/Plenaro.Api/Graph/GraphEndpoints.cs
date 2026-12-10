@@ -12,6 +12,7 @@ public static class GraphEndpoints
     public static void MapPlenaroGraph(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/graph").RequireAuthorization();
+        OutlookAppointment.Map(group);
 
         group.MapGet("/status", async (HttpContext context, EntraConfiguration entra,
             SecretVault vault, UserManager<ApplicationUser> users, CancellationToken ct) =>

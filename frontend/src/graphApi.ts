@@ -67,3 +67,36 @@ export function segmentCalendarLabel(status?:string,error?:string):string{
     default:return 'Outlook: noch nicht synchronisiert';
   }
 }
+
+
+export type OutlookAppointmentDraft={
+  transactionId:string;subject:string;start:string;end:string;isAllDay:boolean;
+  location:string;description:string;showAs:string;reminderMinutes:number|null;
+  requiredAttendees:string[];optionalAttendees:string[];teamsMeeting:boolean;
+};
+export class AppointmentError extends Error {
+  constructor(message:string,public uncertain=false){super(message);}
+}
+export async function createOutlookAppointment(draft:OutlookAppointmentDraft):Promise<{id:string}>{
+  const csrf=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store'});
+  if(!csrf.ok)throw new Error('Sicherheitstoken nicht verfügbar.');
+  const {token}=await csrf.json() as {token:string};
+  let response:Response;
+  try{
+    response=await fetch('/api/v1/graph/calendar/events',{method:'POST',credentials:'same-origin',
+      headers:{'X-CSRF-TOKEN':token,'Content-Type':'application/json'},body:JSON.stringify(draft)});
+  }catch{
+    throw new AppointmentError('Terminstatus unklar. Bitte zuerst Outlook prüfen.',true);
+  }
+  const data=await response.json().catch(()=>({})) as {id?:string;error?:string;code?:string};
+  if(!response.ok)throw new AppointmentError(data.error||'Outlook-Termin konnte nicht erstellt werden (HTTP '+response.status+').',
+    data.code==='event-uncertain'||response.status>=500);
+  if(!data.id)throw new AppointmentError('Outlook-Erstellung nicht eindeutig bestätigt. Bitte Kalender prüfen.',true);
+  return {id:data.id};
+}
+export function safeOutlookLink(value:string|null):string|null{
+  if(!value)return null;
+  try{const u=new URL(value);return u.protocol==='https:'&&u.port===''&&!u.username&&!u.password&&
+    ['outlook.office.com','outlook.office365.com','outlook.live.com','outlook.cloud.microsoft'].includes(u.hostname)?u.href:null;}
+  catch{return null;}
+}

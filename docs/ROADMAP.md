@@ -1,3 +1,13 @@
+## 10.12.2026 – Phase 7/7: Outlook-Termine in der Wochenplanung
+
+- [x] WPF WeekView und bestehende Graph-/Segment-Synchronisierung geprüft.
+- [x] Neuer Termin über Toolbar und freie 30-Minuten-Flächen, + Zeitfeld entfernt. Bestehende Tagesmarker und lokale Segmentverschiebung unverändert.
+- [x] Outlook-Termin mit erforderlichen/optionalen E-Mail-Teilnehmern, Ganztag, Zeiten, Ort, Beschreibung, Belegtstatus, Erinnerung und optional Teams. Delegiertes Calendars.ReadWrite, eigene Mailbox, CSRF, Rate-Limit, stabile Graph transactionId, unklarer Versandstatus verhindert blindes erneutes Senden.
+- [x] Mock-UI-/Payload-Regressionstests ergänzt; keine realen Einladungen in CI.
+- [ ] CI und echter Microsoft-Tenant-Test. Adressbuch-Autocomplete, Frei/Gebucht, Serien, visuelle Dauerblöcke, Bearbeiten/Absagen/Verschieben normaler Outlook-Meetings später; zunächst Outlook-Link in Tagesdetails.
+
+---
+
 ## 10.12.2026 – Phase 7/7: Znuny jsTree Loading-Fallback
 
 - [x] Nach erneutem Fehlerbericht die tatsächliche Znuny-7.3.8-Bibliothek jsTree 3.3.8 geprüft. Das permanente Loading-Element kann entstehen, wenn der asynchrone Blob-Worker keine Antwort sendet; kein asynchroner Fehlerhandler in dieser Version.
