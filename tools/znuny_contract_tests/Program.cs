@@ -7,6 +7,18 @@ using Plenaro.Api.Znuny;
 using Plenaro.Api.Favorites;
 using static Plenaro.Api.Znuny.ZnunyEndpoints;
 
+// Test-only adapter entry point: use production code to prepare the actual
+// pinned upstream library for the Chromium regression, not a JS reimplementation.
+if(args.Length==3&&args[0]=="--adapt-jstree-fixture"){
+    var source=await File.ReadAllTextAsync(args[1]);
+    var method=typeof(ZnunyNativeProxy).GetMethod("AdaptJsTreeWorker",
+        BindingFlags.Static|BindingFlags.NonPublic)!;
+    var adapted=(string)method.Invoke(null,new object[]{source})!;
+    if(adapted==source)throw new InvalidOperationException("Pinned jsTree worker predicate was not adapted");
+    await File.WriteAllTextAsync(args[2],adapted);
+    return;
+}
+
 if(Environment.GetEnvironmentVariable("PLENARO_TEST_CACHE_CONNECTION") is {Length:>0} cacheConnection){
     await ReadCacheDatabaseTest.RunAsync(cacheConnection);
     await TicketNotificationDatabaseTest.RunAsync(cacheConnection);
@@ -2072,6 +2084,20 @@ Assert(AdaptSelectResponse(ajaxOptions,"application/json")==ajaxOptions &&
     AdaptSelectResponse(ticketActionForms,"text/javascript")==ticketActionForms &&
     AdaptSelectResponse(ticketActionForms,"text/html; charset=utf-8")==ticketActionNative,
     "native AJAX option payloads and JS remain byte-identical; only HTML forms adapted");
+var jsTreeWorkerMethod=proxyType.GetMethod("AdaptJsTreeWorker",BindingFlags.Static|BindingFlags.NonPublic)!;
+string AdaptWorker(string script)=>(string)jsTreeWorkerMethod.Invoke(null,new object[]{script})!;
+const string treeSignature="/* jstree-initial-node _append_json_data worker_queue createObjectURL postMessage */";
+const string treeCondition="if(this.settings.core.worker && window.Blob && window.URL && window.Worker)";
+const string treeMinified="if(this.settings.core.worker&&window.Blob&&window.URL&&window.Worker)";
+var treeCode=treeSignature+treeCondition+"{runWorker()}else{parseSync()}";
+var patchedTree=AdaptWorker(treeCode);
+Assert(patchedTree==treeSignature+"if(false){runWorker()}else{parseSync()}" &&
+    AdaptWorker(patchedTree)==patchedTree &&
+    AdaptWorker("bundle();"+treeSignature+treeMinified+"{runWorker()}else{parseSync()}")==
+        "bundle();"+treeSignature+"if(false){runWorker()}else{parseSync()}" &&
+    AdaptWorker(treeCondition)==treeCondition &&
+    AdaptWorker(treeCode+treeCode)==treeCode+treeCode,
+    "only the known jsTree worker branch is disabled in raw/minified bundles; other scripts and ambiguous matches unchanged");
 var replyJsonMethod=proxyType.GetMethod("NativeTicketSelectJson",
     BindingFlags.Static|BindingFlags.NonPublic)!;
 var replyJson=System.Text.Json.JsonSerializer.Serialize(new{html=replySelectHtml,number=42});

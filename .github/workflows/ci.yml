@@ -664,10 +664,26 @@ jobs:
           docker compose --profile browser-login config --quiet
       - name: Build private Playwright worker (pinned browser/driver)
         run: docker build -f tools/favorites-login/Dockerfile -t plenaro-favorites-login-ci .
-      - name: Real Chromium ATOSS/ZK login contract (no actual credentials)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare real Znuny 7.3.8 jsTree browser fixture
+        run: |
+          set -euo pipefail
+          # Exact upstream commit for rel-7_3_8. Test only; not a runtime dependency.
+          BASE=https://raw.githubusercontent.com/znuny/Znuny/d3a0dfdebf9bc3da6b25d3dcd18123f7c224ee4b/var/httpd/htdocs/js/thirdparty
+          curl -fsSL --retry 3 "$BASE/jquery-3.7.0/jquery.js" -o "$RUNNER_TEMP/znuny-jquery.js"
+          curl -fsSL --retry 3 "$BASE/jquery-jstree-3.3.8/jquery.jstree.js" -o "$RUNNER_TEMP/znuny-jstree-original.js"
+          dotnet run --project tools/znuny_contract_tests/ZnunyContractTests.csproj -c Release -- \
+            --adapt-jstree-fixture "$RUNNER_TEMP/znuny-jstree-original.js" "$RUNNER_TEMP/znuny-jstree-adapted.js"
+          node --check "$RUNNER_TEMP/znuny-jstree-adapted.js"
+      - name: Real Chromium ATOSS/ZK and Znuny dropdown contracts (no actual credentials)
         run: |
           docker run --rm --shm-size=128m --entrypoint node \
             -v "$PWD/src/Plenaro.Api/Favorites/FavoriteDomAutoLogin.cs:/tmp/FavoriteDomAutoLogin.cs:ro" \
+            -v "$RUNNER_TEMP/znuny-jquery.js:/tmp/znuny-jquery.js:ro" \
+            -v "$RUNNER_TEMP/znuny-jstree-original.js:/tmp/znuny-jstree-original.js:ro" \
+            -v "$RUNNER_TEMP/znuny-jstree-adapted.js:/tmp/znuny-jstree-adapted.js:ro" \
             plenaro-favorites-login-ci /app/worker.test.mjs
       - name: Worker startup smoke (nonroot user and internal health)
         run: |
