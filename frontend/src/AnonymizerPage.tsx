@@ -84,11 +84,11 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
       <div className="anonymizer-grid">
         <div className="um-form">
           <label htmlFor="anon-input">Eingabe – Originaltext oder KI-Antwort</label>
-          <textarea id="anon-input" rows={18} maxLength={MAX_OUTPUT} value={input}
+          <textarea id="anon-input" rows={18} value={input}
             spellCheck={false} autoComplete="off" autoCorrect="off" onChange={e=>{setInput(e.target.value);setOutput('');setNotice('');setStats({});setAmbiguity(0);}} placeholder="Text oder Logs hier einfügen …"/>
           <div className="classic-wpf-actions">
             <button className="button button-primary" type="button" disabled={!input||global===null||input.length>MAX_TEXT} onClick={()=>run('mask')}>Anonymisieren</button>
-            <button className="button button-secondary" type="button" disabled={!input||!count} onClick={()=>run('restore')}><ArrowRightLeft size={16}/>Wiederherstellen</button>
+            <button className="button button-secondary" type="button" disabled={!input||!count||input.length>MAX_OUTPUT} onClick={()=>run('restore')}><ArrowRightLeft size={16}/>Wiederherstellen</button>
           </div>
         </div>
         <div className="um-form">

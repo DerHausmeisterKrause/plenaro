@@ -110,7 +110,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     }
     if(!/^[|>][+-]?\d?$/.test(v)&&!(kind==='privateKey'&&v.includes('-----BEGIN ')))push(offset,v,kind,120);
   };
-  for(const re of [new RegExp(scalarKey+scalar,'gidu'),new RegExp(optionKey+scalar,'gidu')]){
+  for(const re of [new RegExp('(?='+scalarKey+scalar+')','gidu'),new RegExp(optionKey+scalar,'gidu')]){
     for(const m of source.matchAll(re)){
       const kind=keyKind(m[1]);
       if(kind)emitScalar(m,kind);
@@ -123,18 +123,32 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
       }
     }
   }
+  // Unquoted standalone ENV/INI assignments may contain spaces or commas.
+  // Stop before a comment, additional assignment or shell operator.
+  for(const m of source.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Za-z][\w.-]{0,100})[ \t]*=[ \t]*([^"'{\s][^\r\n]*?)[ \t]*\r?$/gmdu)){
+    const kind=keyKind(m[1]);if(!kind||kind==='authorization'||kind==='cookie')continue;
+    const value=m[2].split(/[ \t]+(?:#|[A-Za-z][\w.-]*[ \t]*=)|[ \t]*(?:&&|\|\||;)/,1)[0].trimEnd();
+    if(value)push(m.indices![2]![0],value,kind,126);
+  }
   // Unquoted YAML values with spaces, and ADO/ODBC connection-string values.
   for(const m of source.matchAll(/^[ \t]*([A-Za-z][\w.-]{0,100})[ \t]*:[ \t]*([^"'|>{\[\s][^\r\n]*?)[ \t]*(?:[ \t]+#[^\r\n]*)?\r?$/gmdu)){
     const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie')emit(m,2,kind,126);
   }
-  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;\r\n]*)(?=;)/gimdu)){
+  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;"'\r\n]*)(?=;|$)/gimdu)){
     const kind=keyKind(m[1]),value=m[2].trimEnd();
     if(kind&&kind!=='cookie'&&kind!=='authorization')push(m.indices![2]![0],value,kind,126);
     else if(userKey.test(m[1].replace(/ /g,'')))push(m.indices![2]![0],value,'username',72);
   }
   for(const m of source.matchAll(/<([A-Za-z][\w.-]{0,100})(?:[ \t][^<>\r\n]{0,500})?>([^<]{1,32000})<\/\1[ \t]*>/gidu)){
     const kind=keyKind(m[1]);
-    if(kind)emit(m,2,kind,125);else if(userKey.test(m[1]))emit(m,2,'username',70);
+    if(kind){
+      if(kind==='privateKey'&&m[2].includes('-----BEGIN '))continue;
+      if(kind==='cookie'){cookies(m[2],m.indices![2]![0],false);continue;}
+      for(const line of m[2].matchAll(/[^\r\n]+/gd)){
+        const value=line[0].trim();
+        if(value)push(m.indices![2]![0]+line.index!+line[0].indexOf(value),value,kind,125);
+      }
+    }else if(userKey.test(m[1]))emit(m,2,'username',70);
   }
   for(const m of source.matchAll(/<([A-Za-z][\w.-]{0,100})[^<>]*><!\[CDATA\[([\s\S]*?)\]\]><\/\1\s*>/gidu)){
     const kind=keyKind(m[1]);if(!kind)continue;

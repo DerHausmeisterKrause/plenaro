@@ -69,6 +69,7 @@ export class LocalAnonymizer{
       if(x.kind==='ipv4'||x.kind==='network')
         return '(?<![\\p{L}\\p{N}.])'+token+'(?![\\p{L}\\p{N}]|\\.\\d)';
       if(x.kind==='mac')return '(?<![\\p{L}\\p{N}:])'+token+'(?![\\p{L}\\p{N}:])';
+      if(x.kind==='privateKey')return '(?:(?<![\\p{L}\\p{N}_-])|(?<=\\\\n))'+token+'(?![\\p{L}\\p{N}_-])';
       return '(?<![\\p{L}\\p{N}_-])'+token+'(?![\\p{L}\\p{N}_-])';
     });
     return patterns.length?new RegExp(patterns.join('|'),'giu'):null;
@@ -81,11 +82,13 @@ export class LocalAnonymizer{
     try{
       const candidates=detect(source,terms,options);
       const known=this.aliasRegex(),existing=new Map<number,number>();
-      if(known)for(const m of source.matchAll(known))existing.set(m.index!,m.index!+m[0].length);
+      const aliasMask=new Uint8Array(source.length);
+      if(known)for(const m of source.matchAll(known)){existing.set(m.index!,m.index!+m[0].length);aliasMask.fill(1,m.index!,m.index!+m[0].length);}
+      const insideAlias=(span:Span)=>aliasMask.subarray(span.start,span.end).every(x=>x===1);
       // Propagate nontrivial labelled secrets to unlabelled repeats. Short
       // values (e.g. '1') are only masked in context to avoid destroying logs.
       const secrets=new Map<string,Kind>();
-      for(const s of candidates)if(secretKinds.has(s.kind)&&s.value.length>=6&&existing.get(s.start)!==s.end)
+      for(const s of candidates)if(secretKinds.has(s.kind)&&s.value.length>=6&&!insideAlias(s))
         secrets.set(s.value,s.kind);
       for(const entry of this.associations.values())if(secretKinds.has(entry.kind)&&options[entry.kind]&&entry.original.length>=6)
         secrets.set(entry.original,entry.kind);
@@ -112,7 +115,7 @@ export class LocalAnonymizer{
           candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind,priority:39});
         }
       }
-      const sensitive=candidates.filter(s=>secretKinds.has(s.kind)&&existing.get(s.start)!==s.end)
+      const sensitive=candidates.filter(s=>secretKinds.has(s.kind)&&!insideAlias(s))
         .sort((a,b)=>a.start-b.start||b.end-a.end||b.priority-a.priority);
       const merged:Span[]=[];
       for(const s of sensitive){
