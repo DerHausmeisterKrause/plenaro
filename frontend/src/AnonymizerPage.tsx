@@ -15,7 +15,7 @@ async function loadPolicy(signal?:AbortSignal):Promise<Policy>{
     !Array.isArray(d.terms)||!d.terms.every(x=>typeof x==='string')||
     typeof d.reversibleSecrets!=='boolean'||typeof d.accentInsensitive!=='boolean')
     throw new Error('Ungültige zentrale Richtlinie.');
-  return {...d,categories:Object.fromEntries(keys.map(k=>[k,d.categories[k]])) as Record<Kind,boolean>};
+  return {categories:Object.fromEntries(keys.map(k=>[k,d.categories[k]])) as Record<Kind,boolean>,terms:d.terms,reversibleSecrets:d.reversibleSecrets,accentInsensitive:d.accentInsensitive};
 }
 const samePolicy=(a:Policy|null,b:Policy)=>a!==null&&JSON.stringify(a)===JSON.stringify(b);
 async function savePolicy(policy:Policy){
@@ -70,8 +70,8 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     const reload=async()=>{
       if(running||inFlight.current)return;
       running=true;
-      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted)applyPolicy(p);}
-      catch{if(!controller.signal.aborted){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
+      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted&&!inFlight.current)applyPolicy(p);}
+      catch{if(!controller.signal.aborted&&!inFlight.current){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
       finally{running=false;}
     };
     void reload();
@@ -91,7 +91,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
       applyPolicy(latest);
       if(next==='mask'){
         setOutput(engine.anonymize(input,latest.terms,latest.categories,{
-          reversibleSecrets:latest.reversibleSecrets,accentInsensitive:latest.accentInsensitive,
+          reversibleSecrets:latest.reversibleSecrets,accentInsensitive:latest.accentInsensitive,groupTerms:true,
           additionalTerms:[knownName,knownEmail]}));
       }else{
         if(!engine.entries.length)throw new Error('Keine Zuordnungen vorhanden.');

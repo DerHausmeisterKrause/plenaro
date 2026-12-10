@@ -1,45 +1,88 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {AnonymizerPage} from './AnonymizerPage';
+import {AnonymizerPage,AnonymizerSettingsPanel} from './AnonymizerPage';
+import {defaultOptions} from './anonymizer';
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
-describe('Anonymizer page',()=>{
-  it('loads only global terms, retains mappings across navigation and never sends text',async()=>{
-    const fetch=vi.fn(async()=>({ok:true,json:async()=>({terms:['InternalCompany']})}));
+const makePolicy=(terms:string[]=[])=>({categories:{...defaultOptions},terms,reversibleSecrets:false,accentInsensitive:true});
+const input=()=>screen.getByLabelText(/Eingabe – Originaltext/) as HTMLTextAreaElement;
+const output=()=>screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement;
+const mask=()=>screen.getByRole('button',{name:'Anonymisieren'}) as HTMLButtonElement;
+describe('central anonymizer policy',()=>{
+  it('loads policy before every operation, retains non-secret mappings and never sends input',async()=>{
+    const policy=makePolicy(['ExampleOrganisation']);
+    const fetch=vi.fn(async()=>({ok:true,json:async()=>policy}));
     vi.stubGlobal('fetch',fetch);
     const view=render(<AnonymizerPage active knownName="Test Person" knownEmail="test@example.org"/>);
-    const input=screen.getByLabelText(/Eingabe – Originaltext/) as HTMLTextAreaElement;
-    fireEvent.change(input,{target:{value:'InternalCompany 10.28.11.23'}});
-    await waitFor(()=>expect((screen.getByRole('button',{name:'Anonymisieren'}) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button',{name:'Anonymisieren'}));
-    const masked=(screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value;
-    expect(masked).not.toContain('InternalCompany');expect(masked).not.toContain('10.28.11.23');
+    fireEvent.change(input(),{target:{value:'ExampleOrganisation 198.51.100.23'}});
+    await waitFor(()=>expect(mask().disabled).toBe(false));
+    fireEvent.click(mask());
+    await waitFor(()=>expect(output().value).not.toBe(''));
+    const masked=output().value;
+    expect(masked).not.toContain('ExampleOrganisation');expect(masked).not.toContain('198.51.100.23');
     view.rerender(<AnonymizerPage active={false} knownName="Test Person" knownEmail="test@example.org"/>);
     expect(screen.queryByLabelText(/Eingabe – Originaltext/)).toBeNull();
     view.rerender(<AnonymizerPage active knownName="Test Person" knownEmail="test@example.org"/>);
-    fireEvent.change(screen.getByLabelText(/Eingabe – Originaltext/),{target:{value:masked}});
+    fireEvent.change(input(),{target:{value:masked}});
     fireEvent.click(screen.getByRole('button',{name:'Wiederherstellen'}));
-    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).toBe('InternalCompany 10.28.11.23');
-    expect(fetch.mock.calls.length).toBe(2);
-    expect(JSON.stringify(fetch.mock.calls)).not.toContain('10.28.11.23');
+    await waitFor(()=>expect(output().value).toBe('ExampleOrganisation 198.51.100.23'));
+    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(JSON.stringify(fetch.mock.calls)).not.toContain('198.51.100.23');
     expect(JSON.stringify(fetch.mock.calls)).not.toContain(masked);
   });
-});
-
-describe('extended category controls',()=>{
-  it('shows local counts, warns about disabled secret categories and invalidates stale output',async()=>{
-    const fetch=vi.fn(async()=>({ok:true,json:async()=>({terms:[]})}));
+  it('normal users cannot change categories, secrets are not restored and statistics remain local',async()=>{
+    const fetch=vi.fn(async()=>({ok:true,json:async()=>makePolicy()}));
     vi.stubGlobal('fetch',fetch);
     render(<AnonymizerPage active knownName="" knownEmail=""/>);
-    fireEvent.change(screen.getByLabelText(/Eingabe – Originaltext/),{target:{value:'PASSWORD=secret123! PASSWORD=secret123!'}});
-    await waitFor(()=>expect((screen.getByRole('button',{name:'Anonymisieren'}) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button',{name:'Anonymisieren'}));
-    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).not.toContain('secret123!');
-    expect(screen.getByRole('region',{name:'Ersetzungen je Kategorie'}).textContent).toContain('Fundstellen · 2');
-    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value.match(/PASSWORD=/g)).toHaveLength(2);
-    fireEvent.click(screen.getByRole('checkbox',{name:/Passwörter/}));
-    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).toBe('');
-    expect(screen.getByRole('alert').textContent).toContain('deaktiviert');
-    expect(fetch.mock.calls).toHaveLength(1);
+    fireEvent.change(input(),{target:{value:'PASSWORD=secret123! PASSWORD=secret123! 198.51.100.23'}});
+    await waitFor(()=>expect(mask().disabled).toBe(false));
+    fireEvent.click(mask());
+    await waitFor(()=>expect(output().value).not.toBe(''));
+    const masked=output().value;
+    expect(masked).not.toContain('secret123!');
+    expect(screen.getByRole('region',{name:'Ersetzungen je Kategorie'}).textContent).toContain('Fundstellen · 3');
+    fireEvent.click(screen.getByText(/Erkennungskategorien/));
+    expect((screen.getByRole('checkbox',{name:/Passwörter/}) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByLabelText(/Zusätzliche Begriffe/)).toBeNull();
+    fireEvent.change(input(),{target:{value:masked}});
+    fireEvent.click(screen.getByRole('button',{name:'Wiederherstellen'}));
+    await waitFor(()=>expect(output().value).toContain('198.51.100.23'));
+    expect(output().value).not.toContain('secret123!');
     expect(JSON.stringify(fetch.mock.calls)).not.toContain('secret123!');
+  });
+  it('rechecks updated global settings and fails closed on unavailable policy',async()=>{
+    let policy=makePolicy(),available=true;
+    const fetch=vi.fn(async()=>({ok:available,json:async()=>policy}));
+    vi.stubGlobal('fetch',fetch);
+    render(<AnonymizerPage active knownName="" knownEmail=""/>);
+    fireEvent.change(input(),{target:{value:'ExampleAlias'}});
+    await waitFor(()=>expect(mask().disabled).toBe(false));
+    policy=makePolicy(['ExampleAlias']);
+    fireEvent.click(mask());
+    await waitFor(()=>expect(output().value).not.toBe(''));
+    expect(output().value).not.toContain('ExampleAlias');
+    available=false;
+    fireEvent.click(screen.getByRole('button',{name:'Ausgabe kopieren'}));
+    await waitFor(()=>expect(output().value).toBe(''));
+    expect(screen.getByRole('alert').textContent).toContain('gesperrt');
+  });
+  it('admin UI saves a complete policy with CSRF and grouped terms',async()=>{
+    const fetch=vi.fn(async(url:string,init?:RequestInit)=>{
+      if(url.endsWith('/csrf'))return {ok:true,json:async()=>({token:'test-csrf'})};
+      if(init?.method==='PUT')return {ok:true};
+      return {ok:true,json:async()=>makePolicy()};
+    });
+    vi.stubGlobal('fetch',fetch);
+    render(<AnonymizerSettingsPanel/>);
+    const ticket=await screen.findByRole('checkbox',{name:/Ticketnummern/});
+    fireEvent.click(ticket);
+    fireEvent.change(screen.getByLabelText(/Globale Begriffe und Varianten/),{target:{value:'Example Organisation | EO'}});
+    fireEvent.click(screen.getByRole('button',{name:'Speichern'}));
+    await waitFor(()=>expect(fetch.mock.calls.some(([,init])=>init?.method==='PUT')).toBe(true));
+    const req=fetch.mock.calls.find(([,init])=>init?.method==='PUT')![1]!;
+    expect(req.headers).toMatchObject({'X-CSRF-TOKEN':'test-csrf'});
+    const payload=JSON.parse(String(req.body));
+    expect(payload.categories.ticket).toBe(true);
+    expect(payload.terms).toEqual(['Example Organisation | EO']);
+    expect(payload.reversibleSecrets).toBe(false);
   });
 });

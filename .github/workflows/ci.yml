@@ -232,6 +232,9 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$USER_COOKIE" -X POST "$API/api/v1/znuny/native/start" -H 'Content-Type: application/json' -d '{"ticketId":null}')" = "400"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b "$USER_COOKIE" -X POST "$API/api/v1/znuny/native/start" -H "X-CSRF-TOKEN: $USER_CSRF" -H 'Content-Type: application/json' -d '{"ticketId":null}')" = "409"
           echo 'CI checkpoint: native HTML proxy enforces local authentication, CSRF and separate HTTPS origin'
+          # Central anonymization policy: default, real admin/user permissions,
+          # CSRF, invalid input and cross-user visibility. Synthetic terms only.
+          bash tools/ci_anonymizer_policy.sh "$API" "$COOKIE" "$CSRF" "$USER_COOKIE" "$USER_CSRF"
           docker compose exec -T database psql -U plenaro -d plenaro -c "INSERT INTO znuny_cached_tickets(ticket_id,ticket_number,title,queue,state,state_type,owner_agent_id,responsible_agent_id,created_at,changed_at) VALUES ('42','2026#42','Nur Admin','Admin','open','open',42,NULL,'2026-01-01','2026-01-02'),('77','2016#77','Altes offenes User-Ticket','IT','open','open',77,NULL,'2016-01-01','2026-01-02'),('78','2026#78','Anderer Mitarbeiter verantwortlich','IT','new','new',77,42,'2026-01-03','2026-01-04'),('79','2026#79','Standard OTRS User','IT','new','new',1,NULL,'2026-01-03','2026-01-04'),('80','2026#80','Ohne Besitzer','IT','new','new',NULL,NULL,'2026-01-03','2026-01-04'),('81','2026#81','Erledigtes User-Ticket','IT','closed successful','closed',77,NULL,'2026-01-03','2026-01-04')"
           # A Znuny AGENT must never exceed 1440 booked minutes in one
           # Europe/Berlin calendar day across DIFFERENT tickets. Pending

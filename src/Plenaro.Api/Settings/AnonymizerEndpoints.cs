@@ -106,16 +106,8 @@ public static class AnonymizerEndpoints
             http.Response.Headers.CacheControl="no-store, private";
             return Results.Ok(await ReadAsync(config,ct));
         });
-        // Legacy reader remains available. The old writer is deliberately
-        // retired so an older browser cannot overwrite the central policy.
-        group.MapGet("/terms",async(HttpContext http,ClaimsPrincipal principal,
-            UserManager<ApplicationUser> users,IConfiguration config,CancellationToken ct)=>{
-            var user=await users.GetUserAsync(principal);
-            if(user is null||user.IsDisabled)return Results.Unauthorized();
-            http.Response.Headers.CacheControl="no-store, private";
-            var policy=await ReadAsync(config,ct);
-            return Results.Ok(new{terms=policy.Terms.SelectMany(SplitVariants).ToArray()});
-        });
+        // Old cached clients cannot run with a local, outdated rule set.
+        group.MapGet("/terms",()=>Results.Json(new{error="Bitte Plenaro neu laden."},statusCode:410));
         group.MapPut("/policy",async(PolicyInput input,HttpContext http,IAntiforgery anti,
             ClaimsPrincipal principal,UserManager<ApplicationUser> users,IConfiguration config,CancellationToken ct)=>{
             var user=await users.GetUserAsync(principal);
