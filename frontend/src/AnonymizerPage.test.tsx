@@ -24,3 +24,21 @@ describe('Anonymizer page',()=>{
     expect(JSON.stringify(fetch.mock.calls)).not.toContain(masked);
   });
 });
+
+describe('extended category controls',()=>{
+  it('shows local counts, warns about disabled secret categories and invalidates stale output',async()=>{
+    const fetch=vi.fn(async()=>({ok:true,json:async()=>({terms:[]})}));
+    vi.stubGlobal('fetch',fetch);
+    render(<AnonymizerPage active knownName="" knownEmail=""/>);
+    fireEvent.change(screen.getByLabelText(/Eingabe – Originaltext/),{target:{value:'PASSWORD=secret123! PASSWORD=secret123!'}});
+    await waitFor(()=>expect((screen.getByRole('button',{name:'Anonymisieren'}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button',{name:'Anonymisieren'}));
+    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).not.toContain('secret123!');
+    expect(screen.getByRole('region',{name:'Ersetzungen je Kategorie'}).textContent).toContain('Fundstellen · 2');
+    fireEvent.click(screen.getByRole('checkbox',{name:/Passwörter/}));
+    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByRole('alert').textContent).toContain('deaktiviert');
+    expect(fetch.mock.calls).toHaveLength(1);
+    expect(JSON.stringify(fetch.mock.calls)).not.toContain('secret123!');
+  });
+});
