@@ -1,3 +1,14 @@
+## 10.12.2026 – Phase 7/7: Outlook-Planungsassistent
+
+- [x] Classic Free/Busy-Referenz und bestehenden Outlook-Dialog geprüft.
+- [x] Getrennte Datums-/Uhrzeitfelder, Adressbuchvorschläge für erforderliche und optionale Teilnehmer, manuelle Eingabe bleibt möglich.
+- [x] Tages-Zeitstrahl im 15-Minuten-Raster für Organisator und Teilnehmer, gemeinsame freie Startzeiten anklickbar; unbekannte Zeiten grau, Vorbehalt/außer Haus rot. Bei Mehrtagesterminen nur Starttag; keine Terminbetreffs oder fremden Kalenderinhalte im Browser.
+- [x] Authentifizierte CSRF-geschützte, begrenzte Graph-Abfragen; delegiertes User.ReadBasic.All nur beim expliziten Verbinden, Calendars.ReadWrite unverändert. Keine Migration und kein Container zusätzlich.
+- [x] Regressionstests ergänzt.
+- [ ] CI und Live-Abnahme im Microsoft-Tenant; User.ReadBasic.All als delegierte Berechtigung hinzufügen, ggf. zustimmen und Microsoft-Verbindung erneuern. Lokale unsynchronisierte Aufgaben bleiben separat zu prüfen.
+
+---
+
 ## 10.12.2026 – Phase 7/7: Zentral verwaltete Anonymisierungsrichtlinie
 
 - [x] Vorhandene Browser-Engine erweitert; keine zweite Funktion. 31 Kategorien zentral persistiert in system_settings, nur Admin/CSRF-Schreibzugriff; bestehende Begriffe übernommen. Keine individuellen Ausnahmen mehr. Vor Verarbeitung und Kopieren frisch laden, zusätzlich alle 30 Sekunden/Fokus. Bei Änderung alte Ausgaben und Zuordnungen verwerfen.
@@ -25,7 +36,7 @@
 - [x] Neuer Termin über Toolbar und freie 30-Minuten-Flächen, + Zeitfeld entfernt. Bestehende Tagesmarker und lokale Segmentverschiebung unverändert.
 - [x] Outlook-Termin mit erforderlichen/optionalen E-Mail-Teilnehmern, Ganztag, Zeiten, Ort, Beschreibung, Belegtstatus, Erinnerung und optional Teams. Delegiertes Calendars.ReadWrite, eigene Mailbox, CSRF, Rate-Limit, stabile Graph transactionId, unklarer Versandstatus verhindert blindes erneutes Senden.
 - [x] Mock-UI-/Payload-Regressionstests ergänzt; keine realen Einladungen in CI.
-- [ ] CI und echter Microsoft-Tenant-Test. Adressbuch-Autocomplete, Frei/Gebucht, Serien, visuelle Dauerblöcke, Bearbeiten/Absagen/Verschieben normaler Outlook-Meetings später; zunächst Outlook-Link in Tagesdetails.
+- [ ] CI und echter Microsoft-Tenant-Test. Serien, visuelle Dauerblöcke, Bearbeiten/Absagen/Verschieben normaler Outlook-Meetings später; zunächst Outlook-Link in Tagesdetails.
 
 ---
 
