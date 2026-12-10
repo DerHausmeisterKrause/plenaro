@@ -24,11 +24,38 @@ SUSPICIOUS = [
         rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
 ]
 
+# Only documented integration/vendor endpoints and reserved example hosts
+# may be hardcoded in application code, config, docs or test fixtures.
+# This intentionally contains no deployment-specific domains or names.
+PUBLIC_SUFFIXES = (
+    "github.com", "github.io", "githubusercontent.com", "microsoft.com",
+    "microsoftonline.com", "microsoftonline-p.com", "office.com", "office365.com",
+    "outlook.live.com", "cloud.microsoft", "windows.net", "npmjs.org",
+    "nuget.org", "docker.com", "docker.io", "debian.org", "ubuntu.com",
+    "znuny.org", "otrs.com", "atlassian.com", "clamav.net", "mozilla.org",
+    "w3.org", "openxmlformats.org", "purl.org", "ietf.org", "rfc-editor.org",
+    "letsencrypt.org", "openssl.org", "curl.se", "nodejs.org", "apache.org",
+    "fontawesome.com", "lucide.dev", "googleapis.com", "gstatic.com",
+    "jsdelivr.net", "schema.org", "schemas.microsoft.com",
+)
+EXAMPLE_SUFFIXES = ("example.com","example.org","example.net","example.invalid",
+                    "invalid","test","localhost")
+HOST_LITERAL = re.compile(
+    rb"(?i)(?:https?://(?:[^/\s'\"<>]+@)?|(?<=[a-z0-9._%+-])@)"
+    rb"([a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*)(?![a-z0-9.-])"
+)
+
+def allowed_host(host: str) -> bool:
+    host = host.lower().rstrip(".")
+    return any(host == suffix or host.endswith("." + suffix)
+               for suffix in PUBLIC_SUFFIXES + EXAMPLE_SUFFIXES)
+
 def main() -> int:
     result = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
     )
     findings = []
+    checked = 0
     for pathbytes in result.stdout.split(b"\x00"):
         if not pathbytes:
             continue
@@ -41,6 +68,12 @@ def main() -> int:
             continue
         if b"\x00" in content[:8192]:
             continue
+        checked += 1
+        for match in HOST_LITERAL.finditer(content):
+            host = match.group(1).decode("ascii").lower()
+            if not allowed_host(host):
+                line = content.count(b"\n", 0, match.start()) + 1
+                findings.append(f"{rel}:{line}: unapproved literal URL/email host")
         for label, pattern in SUSPICIOUS:
             for match in pattern.finditer(content):
                 # Test fixtures may deliberately contain synthetic userinfo
@@ -56,7 +89,7 @@ def main() -> int:
         print("Internal data must not be committed. Replace with generic examples:")
         print("\n".join(findings))
         return 1
-    print("Public repository guard: no generic private infrastructure identifiers found.")
+    print(f"Public repository guard: {checked} tracked text files checked; no prohibited host/key/credential patterns found.")
     return 0
 
 if __name__ == "__main__":

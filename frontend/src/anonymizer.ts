@@ -219,7 +219,7 @@ export class LocalAnonymizer{
       for(const s of detect(output,terms,options,settings)){
         if(covered.subarray(s.start,s.end).includes(1))continue;
         if(secretKinds.has(s.kind)||s.kind==='term'||s.priority>=90)
-          throw new Error('Sensible Restfundstelle. Keine Ausgabe erzeugt.');
+          throw new Error('Sensible Restfundstelle ('+s.kind+'). Keine Ausgabe erzeugt.');
       }
       for(const [alias,variants] of nextOccurrences)this.occurrences.set(alias,variants);
       if(nextOccurrences.size){

@@ -196,7 +196,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
         const key=m[1].replace(/[-_. ]/g,'');
         const g=[2,3,4,5].find(i=>m[i]!==undefined);
         if(g===undefined)continue;
-        if(userKey.test(key)&&!m[g].includes('\\')&&!m[g].includes('@'))emit(m,g,'username',99);
+        if(userKey.test(key)&&!m[g].includes('\\')&&!m[g].includes('@')&&!valid4(m[g])&&!canonical6(m[g]))emit(m,g,'username',99);
         else if(hostKey.test(key)&&/^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.?$/u.test(m[g])&&!valid4(m[g])&&!technical.has(fold(m[g])))emit(m,g,m[g].includes('.')?'domain':'hostname',97);
       }
     }
@@ -338,7 +338,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     if(!valid4(m[1]))emit(m,1,m[1].includes('.')?'domain':'hostname',97);
   }
   scan(/\b(?:srv|server|host|node|vm|dc|db|pc|client|workstation|fw|switch|router)[-_]?[\p{L}\p{N}_-]*\d[\p{L}\p{N}_-]*/gidu,'hostname',0,70);
-  scan(/\b(?:user(?:name)?|login|account|benutzer(?:name)?|uid|authenticated[ \t]+as|logged[ \t]+in[ \t]+as)[ \t:=]+([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+)(?![@\p{L}\p{N}_.-])/gidu,'username',1,99);
+  scan(/\b(?:user(?:name)?|login|account|benutzer(?:name)?|uid|authenticated[ \t]+as|logged[ \t]+in[ \t]+as)[ \t:=]+([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+)(?![@\p{L}\p{N}_.-])/gidu,'username',1,99,v=>!valid4(v));
   const phoneCheck=(v:string)=>{
     const digits=v.replace(/\D/g,'');
     return digits.length>=7&&digits.length<=18&&!/^\d{4}-\d{2}-\d{2}$/.test(v)&&!/\d{2}:\d{2}/.test(v);

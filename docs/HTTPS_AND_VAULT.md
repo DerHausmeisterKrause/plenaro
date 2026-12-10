@@ -8,7 +8,7 @@ Seit dieser Änderung wird **NGINX automatisch mit der normalen `compose.yaml` g
 | --- | --- | --- |
 | `PLENARO_HTTPS_ENABLED=false` | `http://HOST-IP/` | NGINX liefert Plenaro über Port 80 |
 | `PLENARO_HTTPS_ENABLED=true` | `https://HOST-IP/` | NGINX liefert über 443; HTTP auf 80 leitet mit 301 zu HTTPS weiter |
-| Optional: `PLENARO_SERVER_NAME=plenaro.example.de` | `http(s)://plenaro.example.de/` | Funktioniert, **wenn** DNS/Hosts-Datei auf die Host-IP zeigt; bei HTTPS muss das Zertifikat zum Namen passen |
+| Optional: `PLENARO_SERVER_NAME=plenaro.example.test` | `http(s)://plenaro.example.test/` | Funktioniert, **wenn** DNS/Hosts-Datei auf die Host-IP zeigt; bei HTTPS muss das Zertifikat zum Namen passen |
 
 Es werden keine Ports in der URL benötigt. Die Compose-Datei reserviert auf dem Docker-Host standardmäßig **Port 80 und Port 443**, auch wenn der HTTPS-Listener bei `false` nicht aktiv ist. Wenn dort bereits NGINX, Apache, Traefik oder Caddy läuft, müssen die Portkonflikte zuerst behoben werden.
 
@@ -51,7 +51,7 @@ Beispiel-`.env`:
 
 ```dotenv
 PLENARO_HTTPS_ENABLED=true
-PLENARO_SERVER_NAME=plenaro.example.de
+PLENARO_SERVER_NAME=plenaro.example.test
 PLENARO_TLS_CERT_PATH=/etc/ssl/plenaro/fullchain.pem
 PLENARO_TLS_KEY_PATH=/etc/ssl/plenaro/privkey.pem
 ```
@@ -67,7 +67,7 @@ curl -I http://DEINE-SERVER-IP/
 # Erwartet: 301 Location: https://DEINE-SERVER-IP/
 ```
 
-Danach im Browser `https://DEINE-SERVER-IP/` bzw. `https://plenaro.example.de/` aufrufen. Für HTTPS werden die Session-/Antiforgery-Cookies als `Secure` ausgestellt; ASP.NET akzeptiert Proxy-Header ausschließlich von der fest konfigurierten NGINX-Container-IP. NGINX leitet die ursprüngliche Client-IP für Login-Rate-Limits weiter.
+Danach im Browser `https://DEINE-SERVER-IP/` bzw. `https://plenaro.example.test/` aufrufen. Für HTTPS werden die Session-/Antiforgery-Cookies als `Secure` ausgestellt; ASP.NET akzeptiert Proxy-Header ausschließlich von der fest konfigurierten NGINX-Container-IP. NGINX leitet die ursprüngliche Client-IP für Login-Rate-Limits weiter.
 
 Ist HTTPS aktiv, fehlen aber gültige, lesbare Zertifikatsdateien, startet NGINX **absichtlich nicht**. Den Status mit `docker compose logs nginx` prüfen. Während HTTPS deaktiviert ist, werden die Zertifikatsdateien nicht benötigt.
 
