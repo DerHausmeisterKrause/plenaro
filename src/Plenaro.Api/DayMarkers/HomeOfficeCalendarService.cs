@@ -89,7 +89,7 @@ public sealed class HomeOfficeCalendarService(
             until.StartsWith(next,StringComparison.Ordinal);
     }
 
-    public async Task<string> PrepareTokenAsync(Guid user,CancellationToken ct)
+    public async Task<string> PrepareTokenAsync(Guid user,CancellationToken ct,bool directory=false)
     {
         if(!entra.Enabled||!vault.IsConfigured)
             throw new CalendarFailure("Microsoft-365-Kalender ist nicht eingerichtet.",true);
@@ -105,7 +105,7 @@ public sealed class HomeOfficeCalendarService(
                 ["client_secret"]=entra.ClientSecret,
                 ["grant_type"]="refresh_token",
                 ["refresh_token"]=refresh,
-                ["scope"]="User.Read Calendars.ReadWrite offline_access"
+                ["scope"]=directory?"User.ReadBasic.All offline_access":"User.Read Calendars.ReadWrite offline_access"
             })
         };
         HttpResponseMessage response;
@@ -119,7 +119,7 @@ public sealed class HomeOfficeCalendarService(
             if(response.StatusCode is HttpStatusCode.BadRequest or
                     HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new CalendarFailure(
-                    "Outlook-Berechtigung Calendars.ReadWrite fehlt. Bitte Microsoft 365 unter Einstellungen → Aufgaben & Kalender neu verbinden und Kalender-Schreibzugriff freigeben.",true);
+                    directory?"Adressbuchberechtigung User.ReadBasic.All fehlt. Bitte Microsoft 365 erneut verbinden.":"Outlook-Berechtigung Calendars.ReadWrite fehlt. Bitte Microsoft 365 unter Einstellungen → Aufgaben & Kalender neu verbinden und Kalender-Schreibzugriff freigeben.",true);
             if(!response.IsSuccessStatusCode)
                 throw new CalendarFailure("Microsoft-Anmeldung derzeit nicht verfügbar.",true);
             using var body=await JsonDocument.ParseAsync(
@@ -130,9 +130,9 @@ public sealed class HomeOfficeCalendarService(
                     newRefresh,ct);
             var scopes=Field(body.RootElement,"scope").Split(' ',
                 StringSplitOptions.RemoveEmptyEntries);
-            if(!scopes.Contains("Calendars.ReadWrite",StringComparer.OrdinalIgnoreCase))
+            if(!scopes.Contains(directory?"User.ReadBasic.All":"Calendars.ReadWrite",StringComparer.OrdinalIgnoreCase))
                 throw new CalendarFailure(
-                    "Outlook Calendars.ReadWrite ist nicht freigegeben. Bitte Microsoft 365 erneut verbinden.",true);
+                    directory?"Adressbuchberechtigung User.ReadBasic.All ist nicht freigegeben. Bitte Microsoft 365 erneut verbinden.":"Outlook Calendars.ReadWrite ist nicht freigegeben. Bitte Microsoft 365 erneut verbinden.",true);
             var token=Field(body.RootElement,"access_token");
             if(string.IsNullOrWhiteSpace(token))
                 throw new CalendarFailure("Kein gültiges Outlook-Kalendertoken erhalten.",true);

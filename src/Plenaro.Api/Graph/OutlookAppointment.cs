@@ -13,7 +13,7 @@ namespace Plenaro.Api.Graph;
 
 // Independent appointments, NOT Plenaro task/ticket segments or HO markers.
 // All writes target the authenticated user's delegated default calendar.
-public static class OutlookAppointment
+public static partial class OutlookAppointment
 {
     public sealed record Draft(Guid TransactionId,string? Subject,string? Start,string? End,
         bool IsAllDay,string? Location,string? Description,string? ShowAs,int? ReminderMinutes,
@@ -84,6 +84,7 @@ public static class OutlookAppointment
 
     public static void Map(RouteGroupBuilder group)
     {
+        MapScheduling(group);
         group.MapPost("/calendar/events",async(Draft input,HttpContext http,
             UserManager<ApplicationUser> users,IAntiforgery anti,EntraConfiguration entra,
             HomeOfficeCalendarService tokens,IHttpClientFactory clients,CancellationToken ct)=>{
