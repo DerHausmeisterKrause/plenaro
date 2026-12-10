@@ -287,3 +287,19 @@ describe('central policy regression cases',()=>{
     expect(reversible.restore(m)).toBe(source);
   });
 });
+
+it('does not reclassify filenames after hyphenated Windows user aliases',()=>{
+  const e=new LocalAnonymizer(),source='C:\\Users\\demo-user\\report.txt';
+  const masked=e.anonymize(source,[],false);
+  expect(masked).toContain('\\report.txt');
+  expect(masked).not.toContain('demo-user');
+  expect(e.anonymize(masked,[],false)).toBe(masked);
+  expect(e.restore(masked)).toBe(source);
+});
+it('keeps HTTP errors but masks a real postal address elsewhere on the same line',()=>{
+  const e=new LocalAnonymizer(),source='HTTP 502 Bad Gateway; Musterstraße 12';
+  const masked=e.anonymize(source,[],false);
+  expect(masked).toContain('HTTP 502 Bad Gateway;');
+  expect(masked).not.toContain('Musterstraße 12');
+  expect(e.restore(masked)).toBe(source);
+});

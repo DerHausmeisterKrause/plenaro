@@ -309,7 +309,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
       if(value)push(start+seg.index!,value,'path',94);
     }
   }
-  for(const m of source.matchAll(/(?<![\p{L}\p{N}\\/:])([\p{L}\p{N}_.-]+)\\([\p{L}\p{N}_.@$-]+)(?![\\/\p{L}\p{N}_.@$-])/gdu)){
+  for(const m of source.matchAll(/(?<![\p{L}\p{N}_.\\/:-])([\p{L}\p{N}_.-]+)\\([\p{L}\p{N}_.@$-]+)(?![\\/\p{L}\p{N}_.@$-])/gdu)){
     emit(m,1,m[1].includes('.')?'domain':'hostname',92);emit(m,2,'username',99);
   }
   scan(/(?:\/(?:home|Users|var\/home)\/|[A-Za-z]:\\(?:Users|Documents and Settings)\\)([^\\\/\s<>"|?*]+)/gidu,'username',1,92);
@@ -376,6 +376,10 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     scan(new RegExp('(?<![\\p{L}\\p{N}_])(?=('+titlePart+'[ \\t]+'+titlePart+')(?![\\p{L}\\p{N}_]))','gdu'),'name',1,40,v=>plausible(v)&&firstNames.has(fold(v.split(/[ \t]+/)[0].split('-')[0])));
     scan(/(?<![\p{L}\p{N}_])(?=([\p{Lu}]{2,40}[ \t]+[\p{Lu}][\p{Lu}\p{M}-]{1,40})(?![\p{L}\p{N}_]))/gdu,'name',1,40,v=>plausible(v)&&firstNames.has(fold(v.split(/[ \t]+/)[0])));
   }
-  // Never interpret an HTTP status line as a postal address.
-  return result.filter(s=>s.kind!=='address'||!/(?:\bHTTP(?:\/\d(?:\.\d)?)?[ \t]+[1-5]\d\d|\b[1-5]\d\d[ \t]+(?:Bad Gateway|Service Unavailable|Internal Server Error|Not Found|Forbidden|Unauthorized|Gateway Timeout))\b/i.test(source.slice(Math.max(0,source.lastIndexOf('\n',s.start)+1),source.indexOf('\n',s.end)<0?source.length:source.indexOf('\n',s.end))));
+  // Protect the status phrase, not the whole log line: real addresses
+  // elsewhere on that line must still be detected.
+  const errors=new Uint8Array(source.length);
+  for(const m of source.matchAll(/(?:\bHTTP(?:\/\d(?:\.\d)?)?[ \t]+[1-5]\d\d(?:[ \t]+(?:Bad Gateway|Service Unavailable|Internal Server Error|Not Found|Forbidden|Unauthorized|Gateway Timeout))?|\b[1-5]\d\d[ \t]+(?:Bad Gateway|Service Unavailable|Internal Server Error|Not Found|Forbidden|Unauthorized|Gateway Timeout))\b/gi))
+    errors.fill(1,m.index!,m.index!+m[0].length);
+  return result.filter(s=>s.kind!=='address'||!errors.subarray(s.start,s.end).includes(1));
 }
