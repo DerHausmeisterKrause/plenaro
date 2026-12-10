@@ -129,6 +129,17 @@ export const getCachedTickets=(view:'mine'|'new'|'completed'='mine',search='',pa
     sort:filters.sort??'changed',direction:filters.direction??'desc'
   }));
 export const getUnreadTickets=()=>request<CachedTicket[]>('/api/v1/znuny/tickets?view=unread');
+export type TicketNotification={
+  ticketId:string;ticketNumber:string;title:string;
+  unreadArticleCount:number;unreadArticleIds:string[];assignmentIds:string[];
+  notificationKinds:('customer'|'note'|'assignment')[];
+};
+export const getTicketNotifications=()=>request<TicketNotification[]>('/api/v1/znuny/ticket-notifications');
+export async function readTicketAssignments(ticketId:string,ids:string[]){
+  if(!ids.length)return;
+  await mutate('/api/v1/znuny/ticket-notifications/read-assignment','POST',{ticketId,ids});
+  window.dispatchEvent(new Event(ticketReadEvent));
+}
 export const getTicketSummary=(ticketId:string)=>request<CachedTicket>(
   '/api/v1/znuny/tickets/'+encodeURIComponent(ticketId)+'/summary');
 export const ticketReadEvent='plenaro-ticket-read';

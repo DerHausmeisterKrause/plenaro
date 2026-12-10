@@ -235,7 +235,8 @@ public sealed class ZnunyReader(IHttpClientFactory factory)
     public sealed record AttachmentFile(byte[] Bytes,string Filename,string ContentType);
     public sealed record Article(string Id,string Subject,string Body,string From,
         string To,string ReplyTo,string SenderType,string Channel,string Created,
-        string ContentType,IReadOnlyList<Attachment> Attachments);
+        string ContentType,IReadOnlyList<Attachment> Attachments,
+        int? CreatorAgentId=null,decimal? AccountedMinutes=null);
     public sealed record Detail(string TicketId,string TicketNumber,string Title,
         IReadOnlyList<Article> Articles,string CustomerUserId = "",
         string CostCenter="",string Order="");
@@ -291,9 +292,10 @@ public sealed class ZnunyReader(IHttpClientFactory factory)
             // Znuny's GenericInterface sometimes exposes SenderTypeID and
             // ArticleType instead of their human-readable counterparts.
             var sender=String(row,"SenderType",80);
-            if((sender=="3"||string.IsNullOrWhiteSpace(sender)) &&
-                (sender=="3"||String(row,"SenderTypeID",10)=="3"))
-                sender="customer";
+            var senderId=string.IsNullOrWhiteSpace(sender)?String(row,"SenderTypeID",10):sender;
+            if(senderId=="3")sender="customer";
+            else if(senderId=="1")sender="agent";
+            else if(senderId=="2")sender="system";
             var channel=String(row,"CommunicationChannel",100);
             if(string.IsNullOrWhiteSpace(channel))
                 channel=String(row,"ArticleType",100);
@@ -304,7 +306,9 @@ public sealed class ZnunyReader(IHttpClientFactory factory)
                 String(row,"From",320),String(row,"To",320),
                 String(row,"ReplyTo",320),sender,channel,
                 String(row,"CreateTime",80),contentType,
-                AttachmentIndex(row)));
+                AttachmentIndex(row),Int(row,"CreateBy"),
+                decimal.TryParse(String(row,"TimeUnit",32),NumberStyles.Number,
+                    CultureInfo.InvariantCulture,out var minutes)?minutes:null));
         }
         return new Detail(ticketId,String(ticket,"TicketNumber",100),
             String(ticket,"Title",500),
