@@ -61,8 +61,8 @@ export function AvailabilityTimeline({emails,day,start,end,allDay,onSelect}:{ema
     const list=key.split(';');
     const timer=setTimeout(()=>{
       const begin=new Date(day+'T00:00:00'),finish=new Date(begin);finish.setDate(finish.getDate()+1);
-      const groups=Array.from({length:Math.ceil(list.length/20)},(_,i)=>list.slice(i*20,i*20+20));
-      void Promise.all(groups.map(group=>readOutlookAvailability(group,begin,finish,controller.signal)
+      const groups=Array.from({length:Math.ceil(list.length/19)},(_,i)=>list.slice(i*19,i*19+19));
+      void Promise.all(groups.map((group,i)=>readOutlookAvailability(group,begin,finish,controller.signal,i===0)
         .catch(()=>null))).then(batches=>{
           if(!controller.signal.aborted)setLoaded({key:requestKey,rows:batches.flatMap(x=>x??[]),failed:batches.some(x=>x===null)});
       });
@@ -72,7 +72,9 @@ export function AvailabilityTimeline({emails,day,start,end,allDay,onSelect}:{ema
   if(!addresses.length)return null;
   if(!valid)return <p className="um-hint">Verfügbarkeit: maximal 50 gültige Teilnehmer und ein gültiges Datum.</p>;
   const current=loaded?.key===requestKey?loaded:null;
-  const slots=addresses.map(email=>current?.rows.find(x=>x.email.toLowerCase()===email)?.slots);
+  const organizer=current?.rows.find(x=>x.organizer);
+  const attendeeSlots=addresses.map(email=>current?.rows.find(x=>!x.organizer&&x.email.toLowerCase()===email)?.slots);
+  const slots=[organizer?.slots,...attendeeSlots];
   const first=new Date(start).getTime(),last=new Date(end).getTime();
   const indices=Array.from({length:count},(_,i)=>i);
   const selected=indices.filter(i=>allDay||from.getTime()+i*900000<last&&from.getTime()+(i+1)*900000>first);
@@ -105,11 +107,12 @@ export function AvailabilityTimeline({emails,day,start,end,allDay,onSelect}:{ema
     <div className="outlook-timeline-scroll">
       <div className="outlook-timeline">
         <div className="outlook-axis">{labels.map(i=><span key={i} style={{left:(i/count*100)+'%'}}>{timeLabel(new Date(from.getTime()+i*900000))}</span>)}<span style={{right:0}}>24:00</span></div>
-        {addresses.map((email,i)=><div key={email}><div className="outlook-timeline-name">{email}{!slots[i]?' · unbekannt':''}</div>{bar([slots[i]])}</div>)}
-        <div><strong>Alle eingeladenen Teilnehmer</strong>{bar(slots,true)}</div>
+        <div><div className="outlook-timeline-name">Ich (Organisator){!organizer?.slots?' · unbekannt':''}</div>{bar([organizer?.slots])}</div>
+        {addresses.map((email,i)=><div key={email}><div className="outlook-timeline-name">{email}{!attendeeSlots[i]?' · unbekannt':''}</div>{bar([attendeeSlots[i]])}</div>)
+        <div><strong>Alle Teilnehmer inkl. Organisator</strong>{bar(slots,true)}</div>
       </div>
     </div>
-    <p role="status" className="um-hint">{selection==='free'?'Gewählte Zeit: alle eingeladenen Teilnehmer frei.':selection==='busy'?'Gewählte Zeit: mindestens ein Teilnehmer belegt.':'Gewählte Zeit: Verfügbarkeit nicht vollständig bestätigt.'}
-      {' '}Freie passende Startzeiten in der gemeinsamen Zeile sind anklickbar. Eigene Termine separat im Wochenkalender prüfen.</p>
+    <p role="status" className="um-hint">{selection==='free'?'Gewählte Zeit: alle Teilnehmer einschließlich Organisator frei.':selection==='busy'?'Gewählte Zeit: mindestens ein Teilnehmer belegt.':'Gewählte Zeit: Verfügbarkeit nicht vollständig bestätigt.'}
+      {' '}Freie passende Startzeiten in der gemeinsamen Zeile sind anklickbar. Lokale, nicht mit Outlook synchronisierte Aufgaben separat prüfen.</p>
   </section>;
 }
