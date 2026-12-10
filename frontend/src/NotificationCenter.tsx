@@ -164,7 +164,7 @@ export function NotificationCenter({ userId }: { userId: string }) {
               'Ticket #'+(ticket.ticketNumber||ticket.ticketId),
               'plenaro-assignment:'+userId+':'+ticket.ticketId,ticketPath(ticket.ticketId),
               ()=>{void readTicketAssignments(ticket.ticketId,ticket.assignmentIds)
-                .catch(()=>{if(mounted.current)setTicketError('Zuweisung konnte nicht quittiert werden.');});})))
+                .catch(()=>{if(mounted.current)setTicketError('Zuweisung konnte nicht quittiert werden.');});}))
               assignmentKeys.forEach(markShown);
             if(messageKeys.length&&alertBrowser('Plenaro · Neue Ticket-Nachricht',
               'Ticket #'+(ticket.ticketNumber||ticket.ticketId)+' · '+messageKeys.length+' neu',

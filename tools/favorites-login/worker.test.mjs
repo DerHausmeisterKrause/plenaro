@@ -217,13 +217,13 @@ test('Znuny jsTree selects survive stalled workers in ticket and nested popup',a
     await page.goto('https://portal.example.org/');
     const zoom=page.frameLocator('iframe');
     const popup=zoom.frameLocator('iframe');
-    await zoom.locator('#DestQueueIDTree .jstree-anchor').getByText('IT Support',{exact:true}).click();
+    await zoom.locator('#DestQueueIDTree .jstree-anchor').filter({hasText:'IT Support'}).click();
     assert.equal(await zoom.locator('#DestQueueID').inputValue(),'7');
     for(const [id,label,value] of [
       ['DynamicField_CostCenter','Kostenstelle IT','100'],
       ['DynamicField_Order','Auftrag A','200'],
       ['StateID','Offen','2']]){
-      await popup.locator('#'+id+'Tree .jstree-anchor').getByText(label,{exact:true}).click();
+      await popup.locator('#'+id+'Tree .jstree-anchor').filter({hasText:label}).click();
       assert.equal(await popup.locator('#'+id).inputValue(),value);
     }
     assert.equal(await zoom.locator('body').evaluate(el=>el.ownerDocument.defaultView.workerCalls),0);
