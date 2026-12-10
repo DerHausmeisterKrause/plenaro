@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {Copy,ShieldCheck,ArrowRightLeft,Trash2,Save} from 'lucide-react';
-import {LocalAnonymizer,MAX_TEXT} from './anonymizer';
+import {LocalAnonymizer,MAX_TEXT,MAX_OUTPUT,categoryLabels,defaultOptions,secretKinds,type Kind,type Counts} from './anonymizer';
 import './anonymizer.css';
 
 const endpoint='/api/v1/settings/anonymizer/terms';
@@ -27,7 +27,9 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   const [output,setOutput]=useState('');
   const [personal,setPersonal]=useState('');
   const [global,setGlobal]=useState<string[]|null>(null);
-  const [names,setNames]=useState(true);
+  const [options,setOptions]=useState({...defaultOptions});
+  const [stats,setStats]=useState<Counts>({});
+  const [ambiguity,setAmbiguity]=useState(0);
   const [count,setCount]=useState(0);
   const [opened,setOpened]=useState(false);
   const [mode,setMode]=useState<'mask'|'restore'>('mask');
@@ -43,19 +45,19 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     return()=>controller.abort();
   },[active,revision]);
   function run(next:'mask'|'restore'){
-    setError('');setNotice('');setOutput('');setMode(next);
+    setError('');setNotice('');setOutput('');setStats({});setAmbiguity(0);setMode(next);
     try{
       if(next==='mask'){
         if(global===null)throw new Error('Globale Begriffsliste zuerst laden.');
         const extra=splitTerms(personal);
         if(extra.length>200||extra.some(x=>x.length>160))throw new Error('Maximal 200 zusätzliche Begriffe mit je 160 Zeichen.');
-        setOutput(engine.anonymize(input,[...global,...extra,knownName,knownEmail],names));
+        setOutput(engine.anonymize(input,[...global,...extra,knownName,knownEmail],options));
       }else{
         if(!engine.entries.length)throw new Error('Keine Zuordnungen vorhanden. Zuerst einen Text anonymisieren.');
         setOutput(engine.restore(input));
       }
-      setCount(engine.entries.length);
-    }catch(e){setCount(engine.entries.length);setError(e instanceof Error?e.message:'Verarbeitung fehlgeschlagen.');}
+      setCount(engine.entries.length);setStats(engine.counts);setAmbiguity(engine.ambiguousRestorations);
+    }catch{setCount(engine.entries.length);setStats({});setError('Verarbeitung fehlgeschlagen. Keine Ausgabe erzeugt. Eingabe, Kategorien und Größenlimits prüfen.');}
   }
   async function copy(){
     try{await navigator.clipboard.writeText(output);setNotice('Ausgabe kopiert.');}
@@ -63,7 +65,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   }
   function reset(){
     if((count||input||output)&&!window.confirm('Alle Texte und Zuordnungen unwiderruflich löschen?'))return;
-    engine.clear();setOpened(false);setInput('');setOutput('');setPersonal('');setCount(0);setError('');setNotice('');setMode('mask');
+    engine.clear();setOpened(false);setInput('');setOutput('');setPersonal('');setCount(0);setStats({});setAmbiguity(0);setError('');setNotice('');setMode('mask');
   }
   if(!active)return null;
   return <div className="page">
@@ -73,7 +75,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     <section className="content-card um-panel anonymizer-panel">
       <div className="um-section-title"><ShieldCheck size={20}/><h2>Lokaler Vorgang · {count} Zuordnungen</h2></div>
       <p className="um-hint">Texte und Zuordnungen bleiben im Browser-Arbeitsspeicher. Beim Neuladen, Schließen des Tabs oder Abmelden gehen sie verloren. Keine KI-Anbindung und kein Textversand an Plenaro.</p>
-      <p className="um-feedback">Namen werden heuristisch erkannt. Auch andere vertrauliche Angaben, Passwörter, Kennungen oder ungewöhnliche Schreibweisen können unerkannt bleiben. Ausgabe vor Weitergabe prüfen. Dies ist reversible Pseudonymisierung, keine garantierte Anonymisierung.</p>
+      <p className="um-feedback">Alle aktiven Regeln laufen lokal. Ungewöhnliche Formate, unmarkierte Geheimnisse und Namen können unerkannt bleiben. Prüfe jede Ausgabe vor Weitergabe. Reversible Pseudonymisierung ist keine garantierte Anonymisierung. Bei gleicher Ersatzkennung für unterschiedliche Schreibweisen ist deren Reihenfolge nach KI-Änderungen nicht sicher rekonstruierbar.</p>
       <div className="classic-wpf-actions">
         <button className="button button-secondary" type="button" onClick={reset}><Trash2 size={16}/>Neuer Vorgang / alles löschen</button>
         <button className="button button-secondary" type="button" onClick={()=>setRevision(x=>x+1)}>Globale Begriffe neu laden</button>
@@ -82,11 +84,11 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
       <div className="anonymizer-grid">
         <div className="um-form">
           <label htmlFor="anon-input">Eingabe – Originaltext oder KI-Antwort</label>
-          <textarea id="anon-input" rows={18} maxLength={MAX_TEXT} value={input}
-            spellCheck={false} autoComplete="off" autoCorrect="off" onChange={e=>{setInput(e.target.value);setOutput('');setNotice('');}} placeholder="Text oder Logs hier einfügen …"/>
+          <textarea id="anon-input" rows={18} value={input}
+            spellCheck={false} autoComplete="off" autoCorrect="off" onChange={e=>{setInput(e.target.value);setOutput('');setNotice('');setStats({});setAmbiguity(0);}} placeholder="Text oder Logs hier einfügen …"/>
           <div className="classic-wpf-actions">
-            <button className="button button-primary" type="button" disabled={!input||global===null} onClick={()=>run('mask')}>Anonymisieren</button>
-            <button className="button button-secondary" type="button" disabled={!input||!count} onClick={()=>run('restore')}><ArrowRightLeft size={16}/>Wiederherstellen</button>
+            <button className="button button-primary" type="button" disabled={!input||global===null||input.length>MAX_TEXT} onClick={()=>run('mask')}>Anonymisieren</button>
+            <button className="button button-secondary" type="button" disabled={!input||!count||input.length>MAX_OUTPUT} onClick={()=>run('restore')}><ArrowRightLeft size={16}/>Wiederherstellen</button>
           </div>
         </div>
         <div className="um-form">
@@ -95,15 +97,30 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
           <button className="button button-secondary" type="button" disabled={!output} onClick={()=>void copy()}><Copy size={16}/>Ausgabe kopieren</button>
         </div>
       </div>
+      {input.length>MAX_TEXT&&<p className="um-hint">Für Anonymisierung sind maximal {MAX_TEXT.toLocaleString('de-DE')} Zeichen zulässig. Längere pseudonymisierte Antworten können wiederhergestellt werden.</p>}
+      <details className="anon-options" open><summary>Erkennungskategorien ({Object.values(options).filter(Boolean).length} aktiv)</summary>
+        <div className="classic-wpf-actions">
+          <button type="button" className="button button-secondary" onClick={()=>{setOptions({...defaultOptions});setOutput('');setStats({});setAmbiguity(0);}}>Standard wiederherstellen</button>
+        </div>
+        <div className="anon-category-grid">{(Object.keys(categoryLabels) as Kind[]).map(kind=>
+          <label key={kind}><input type="checkbox" checked={options[kind]} onChange={e=>{
+            setOptions(o=>({...o,[kind]:e.target.checked}));setOutput('');setStats({});setAmbiguity(0);
+          }}/>{categoryLabels[kind]}{secretKinds.has(kind)&&<small>sensibel</small>}</label>
+        )}</div>
+        {[...secretKinds].some(kind=>!options[kind])&&<p role="alert" className="um-feedback failure">Achtung: Sicherheitskritische Kategorien sind deaktiviert. Vertrauliche Werte können in der Ausgabe verbleiben.</p>}
+      </details>
+      {Object.keys(stats).length>0&&<section aria-label="Ersetzungen je Kategorie" className="anon-stats"><h3>{mode==='mask'?'Anonymisierte':'Wiederhergestellte'} Fundstellen · {Object.values(stats).reduce((a,b)=>a+(b??0),0)}</h3>
+        <div className="anon-category-grid">{(Object.keys(categoryLabels) as Kind[]).filter(k=>stats[k]).map(k=><div key={k}>{categoryLabels[k]} <strong>{stats[k]}</strong></div>)}</div>
+      </section>}
+      {ambiguity>0&&<p role="status" className="um-feedback">Bei {ambiguity} Fundstellen existieren mehrere Originalschreibweisen. Reihenfolge des letzten Ausgangstextes beziehungsweise erste bekannte Schreibweise verwendet. Bitte prüfen.</p>}
       <div className="um-form">
-        <label><input type="checkbox" checked={names} onChange={e=>{setNames(e.target.checked);setOutput('');}}/> Mögliche Personennamen automatisch erkennen (heuristisch)</label>
         <label htmlFor="anon-personal">Zusätzliche Begriffe für diesen Vorgang (ein Begriff je Zeile)</label>
-        <textarea id="anon-personal" rows={4} maxLength={32200} value={personal} spellCheck={false} autoComplete="off" onChange={e=>{setPersonal(e.target.value);setOutput('');}}/>
+        <textarea id="anon-personal" rows={4} maxLength={32200} value={personal} spellCheck={false} autoComplete="off" onChange={e=>{setPersonal(e.target.value);setOutput('');setStats({});setAmbiguity(0);}}/>
       </div>
       {error&&<p role="alert" className="um-feedback failure">{error}</p>}
       {notice&&<p role="status" className="um-feedback success">{notice}</p>}
       {count>0&&<details open={opened} onToggle={e=>setOpened(e.currentTarget.open)}><summary>Lokale Zuordnungen kontrollieren ({count})</summary>
-        {opened&&<div className="anonymizer-map">{engine.entries.map(row=><div key={row.alias}><code>{row.original}</code><span>→</span><code>{row.alias}</code></div>)}</div>}
+        {opened&&<div className="anonymizer-map">{engine.entries.map(row=><div key={row.alias}><code>{row.original}{row.variants.length>1&&<small> · {row.variants.length} Schreibweisen</small>}</code><span>→</span><code>{row.alias}</code></div>)}</div>}
       </details>}
     </section>
   </div>;

@@ -4,3 +4,5 @@
 .anonymizer-map{max-height:18rem;overflow:auto;margin-top:.75rem}
 .anonymizer-map>div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;padding:.3rem 0;overflow-wrap:anywhere}
 @media(max-width:850px){.anonymizer-grid{grid-template-columns:1fr}}
+
+.anon-options{margin:1rem 0}.anon-options summary{font-weight:700;cursor:pointer;margin-bottom:.75rem}.anon-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.5rem}.anon-category-grid label,.anon-category-grid>div{display:flex;align-items:center;gap:.5rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:7px}.anon-category-grid small{margin-left:auto;color:var(--muted);font-size:10px}.anon-category-grid strong{margin-left:auto}.anon-stats{margin:1rem 0}.anon-stats h3{font-size:14px}.anon-options .classic-wpf-actions{margin-bottom:.75rem}
