@@ -168,3 +168,66 @@ test('production shared DOM helper fills a dynamically rendered ATOSS nested log
     assert.equal(reports.filter(x=>x==='submitted').length,1);
   }finally{await browser.close();}
 });
+
+
+// Actual upstream jsTree 3.3.8, passed through the production C# adapter.
+// Simulate an asynchronously stuck Worker without relaxing browser CSP.
+// Both a normal embedded ticket page and its nested action dialog must
+// populate the real option tree and submit the selected original value.
+test('Znuny jsTree selects survive stalled workers in ticket and nested popup',async()=>{
+  const jquery=readFileSync('/tmp/znuny-jquery.js','utf8');
+  const original=readFileSync('/tmp/znuny-jstree-original.js','utf8');
+  const adapted=readFileSync('/tmp/znuny-jstree-adapted.js','utf8');
+  assert.notEqual(adapted,original);
+  const browser=await chromium.launch({headless:true,chromiumSandbox:false});
+  try{
+    const page=await browser.newPage();
+    const origin='https://tickets.example.org';
+    const csp="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-src 'self'; worker-src 'self' blob:; frame-ancestors 'self' https://portal.example.org";
+    const documentFor=(fields,script,child='')=>'<!doctype html><html><head>'+
+      '<script src="/jquery.js"></script><script>window.workerCalls=0;'+
+      'window.Worker=class{constructor(){window.workerCalls++}postMessage(){}terminate(){}};</script>'+
+      '<script src="'+script+'"></script></head><body>'+
+      fields.map(([id,text,value])=>'<label for="'+id+'">'+id+'</label><select id="'+id+'" name="'+id+'">'+
+        '<option value="">-</option><option value="'+value+'">'+text+'</option></select><div id="'+id+'Tree"></div>').join('')+
+      child+'<script>document.querySelectorAll("select").forEach(el=>{'+
+      'const tree=$("#"+el.id+"Tree");tree.on("changed.jstree",(_,data)=>{if(data.selected.length)el.value=data.selected[0]});'+
+      'tree.jstree({core:{data:Array.from(el.options).filter(o=>o.value).map(o=>({id:o.value,text:o.text})),multiple:false,themes:{url:false}}});});</script></body></html>';
+    await page.route('https://portal.example.org/',route=>route.fulfill({contentType:'text/html',body:
+      '<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" src="'+origin+'/zoom" style="width:900px;height:700px"></iframe>'}));
+    await page.route(origin+'/**',route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/jquery.js'||path==='/original.js'||path==='/adapted.js')
+        return route.fulfill({contentType:'application/javascript',body:path==='/jquery.js'?jquery:path==='/original.js'?original:adapted});
+      if(path==='/original')return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':csp},
+        body:documentFor([['DestQueueID','IT Support','7']],'/original.js')});
+      if(path==='/zoom')return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':csp},
+        body:documentFor([['DestQueueID','IT Support','7']],'/adapted.js',
+          '<iframe src="/popup" style="width:700px;height:400px"></iframe>')});
+      if(path==='/popup')return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':csp},
+        body:documentFor([['DynamicField_CostCenter','Kostenstelle IT','100'],['DynamicField_Order','Auftrag A','200'],['StateID','Offen','2']],'/adapted.js')});
+      return route.fulfill({status:404});
+    });
+    // Negative control: upstream's untouched version gets stuck at its
+    // actual Loading node because the worker never returns.
+    await page.goto(origin+'/original');
+    await page.locator('.jstree-initial-node').waitFor();
+    assert.equal(await page.evaluate(()=>window.workerCalls),1);
+    // The production adapter takes the synchronous parser path instead.
+    await page.goto('https://portal.example.org/');
+    const zoom=page.frameLocator('iframe');
+    const popup=zoom.frameLocator('iframe');
+    await zoom.locator('#DestQueueIDTree .jstree-anchor').getByText('IT Support',{exact:true}).click();
+    assert.equal(await zoom.locator('#DestQueueID').inputValue(),'7');
+    for(const [id,label,value] of [
+      ['DynamicField_CostCenter','Kostenstelle IT','100'],
+      ['DynamicField_Order','Auftrag A','200'],
+      ['StateID','Offen','2']]){
+      await popup.locator('#'+id+'Tree .jstree-anchor').getByText(label,{exact:true}).click();
+      assert.equal(await popup.locator('#'+id).inputValue(),value);
+    }
+    assert.equal(await zoom.locator('body').evaluate(el=>el.ownerDocument.defaultView.workerCalls),0);
+    assert.equal(await popup.locator('body').evaluate(el=>el.ownerDocument.defaultView.workerCalls),0);
+    assert.equal(await popup.locator('.jstree-initial-node').count(),0);
+  }finally{await browser.close();}
+});

@@ -288,7 +288,7 @@ public sealed partial class ZnunyNativeProxy
         return value.StartsWith("text/",StringComparison.OrdinalIgnoreCase) ||
             value is "application/javascript" or "application/x-javascript" or
                 "application/json" or "application/xml" or "application/xhtml+xml" or
-                "image/svg+xml";
+                "application/ecmascript" or "image/svg+xml";
     }
 
     private static bool ApprovedBrowserMutation(HttpRequest request,Uri external)
@@ -437,6 +437,34 @@ public sealed partial class ZnunyNativeProxy
         }
         return media is "text/html" or "application/xhtml+xml" or "text/plain"
             ?NativeTicketSelects(body):body;
+    }
+
+    // Znuny 7.3.8 ships jsTree 3.3.8. The loading node is replaced only
+    // after a worker message. The worker path catches synchronous errors,
+    // but not asynchronous worker errors; a blocked/stalled worker therefore
+    // leaves the tree on "Loading ...". Use jsTree's OWN synchronous branch.
+    // Patch the known implementation, even inside a minified loader bundle,
+    // not all Worker usage or the browser's CSP. Keep the HTML fallback.
+    private static readonly Regex JsTreeWorkerBranch=new(
+        @"\bif\s*\(\s*this\.settings\.core\.worker\s*&&\s*window\.Blob\s*&&\s*window\.URL\s*&&\s*window\.Worker\s*\)",
+        RegexOptions.Compiled|RegexOptions.CultureInvariant,TimeSpan.FromSeconds(1));
+
+    internal static bool IsJsTreeScript(string script)=>
+        script.Contains("jstree-initial-node",StringComparison.Ordinal) &&
+        script.Contains("_append_json_data",StringComparison.Ordinal) &&
+        script.Contains("worker_queue",StringComparison.Ordinal) &&
+        script.Contains("createObjectURL",StringComparison.Ordinal) &&
+        script.Contains("postMessage",StringComparison.Ordinal);
+
+    internal static string AdaptJsTreeWorker(string script)
+    {
+        if(!IsJsTreeScript(script))return script;
+        // The exact predicate appears once in upstream 3.3.8. Fail closed
+        // on changed versions or unexpected duplicate code.
+        var matches=JsTreeWorkerBranch.Matches(script);
+        if(matches.Count!=1)return script;
+        var match=matches[0];
+        return script[..match.Index]+"if(false)"+script[(match.Index+match.Length)..];
     }
 
     private static bool PotentialHtmlMime(string? media)=>media is null or
@@ -614,6 +642,21 @@ public sealed partial class ZnunyNativeProxy
                     return;
                 }
                 var changed=Rewrite(decoded,session.Upstream,publicOrigin);
+                if(response.IsSuccessStatusCode &&
+                   response.Content.Headers.ContentDisposition is null &&
+                   responseKind=="script" &&
+                   (dest=="script"||target.AbsolutePath.EndsWith(".js",StringComparison.OrdinalIgnoreCase))){
+                    var adapted=AdaptJsTreeWorker(changed);
+                    if(adapted!=changed){
+                        ctx.Response.Headers["X-Plenaro-Znuny-JsTree"]="synchronous";
+                        ctx.RequestServices.GetRequiredService<ILogger<ZnunyNativeProxy>>()
+                            .LogInformation("Znuny native jsTree worker disabled; using synchronous option parser");
+                    }else if(IsJsTreeScript(changed)){
+                        ctx.RequestServices.GetRequiredService<ILogger<ZnunyNativeProxy>>()
+                            .LogWarning("Znuny native jsTree detected but known worker branch not matched");
+                    }
+                    changed=adapted;
+                }
                 if(response.IsSuccessStatusCode &&
                    response.Content.Headers.ContentDisposition is null &&
                    target.AbsolutePath.Equals(session.Entry.AbsolutePath,StringComparison.OrdinalIgnoreCase)){

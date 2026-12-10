@@ -1,3 +1,12 @@
+## 10.12.2026 – Phase 7/7: Znuny jsTree Loading-Fallback
+
+- [x] Nach erneutem Fehlerbericht die tatsächliche Znuny-7.3.8-Bibliothek jsTree 3.3.8 geprüft. Das permanente Loading-Element kann entstehen, wenn der asynchrone Blob-Worker keine Antwort sendet; kein asynchroner Fehlerhandler in dieser Version.
+- [x] Ausschließlich den bekannten Worker-Zweig in identifizierten jsTree-JavaScript-Assets (auch Loader-Bundles) auf den vorhandenen synchronen Parser umgestellt. Bestehende native Select-Umgehung bleibt. Keine Änderung an CSP, Cookies, Schreibzugriffen, ACL, Dropdown-Optionen oder Popup-Sandbox.
+- [x] Statische Code-Regression und Chromium-Test mit dem echten, gepinnten Upstream-jsTree und simuliertem hängenden Worker, verschachteltem Popup, Queue, Kostenstelle, Auftrag und Status ergänzt. Test-Fixtures werden nur in CI geladen.
+- [ ] CI-Abschluss und produktive Sichtprüfung. Der Worker-Fehler ist eine aus dem Quellcode abgeleitete plausible Ursache, nicht durch einen Live-Browser-Trace bestätigt. Bei verbleibendem Fehler Proxy-Log auf jsTree-Adapter/AJAX-MIME und Browserkonsole prüfen.
+
+---
+
 ## 10.12.2026 – Phase 7/7: Persönliche Ticketbenachrichtigungen
 
 - [x] WPF-Benachrichtigungsreferenz, Znuny 7.3.8 TicketGet und bestehende zentrale Artikel-/Zuordnungssynchronisierung geprüft.
