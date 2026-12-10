@@ -108,7 +108,7 @@ export function AvailabilityTimeline({emails,day,start,end,allDay,onSelect}:{ema
       <div className="outlook-timeline">
         <div className="outlook-axis">{labels.map(i=><span key={i} style={{left:(i/count*100)+'%'}}>{timeLabel(new Date(from.getTime()+i*900000))}</span>)}<span style={{right:0}}>24:00</span></div>
         <div><div className="outlook-timeline-name">Ich (Organisator){!organizer?.slots?' · unbekannt':''}</div>{bar([organizer?.slots])}</div>
-        {addresses.map((email,i)=><div key={email}><div className="outlook-timeline-name">{email}{!attendeeSlots[i]?' · unbekannt':''}</div>{bar([attendeeSlots[i]])}</div>)
+        {addresses.map((email,i)=><div key={email}><div className="outlook-timeline-name">{email}{!attendeeSlots[i]?' · unbekannt':''}</div>{bar([attendeeSlots[i]])}</div>)}
         <div><strong>Alle Teilnehmer inkl. Organisator</strong>{bar(slots,true)}</div>
       </div>
     </div>
