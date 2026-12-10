@@ -135,6 +135,9 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie')emit(m,2,kind,126);
   }
   for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;"'\r\n]*)(?=;|$)/gimdu)){
+    // A standalone log/ENV line is not a connection string. Only fields
+    // adjacent to a semicolon qualify for the unquoted multiword rule.
+    if(!m[0].startsWith(';')&&source[m.index!+m[0].length]!==';')continue;
     const kind=keyKind(m[1]),value=m[2].trimEnd();
     if(kind&&kind!=='cookie'&&kind!=='authorization')push(m.indices![2]![0],value,kind,126);
     else if(userKey.test(m[1].replace(/ /g,'')))push(m.indices![2]![0],value,'username',72);

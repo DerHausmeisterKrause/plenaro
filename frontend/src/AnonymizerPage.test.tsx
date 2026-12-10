@@ -35,6 +35,7 @@ describe('extended category controls',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Anonymisieren'}));
     expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).not.toContain('secret123!');
     expect(screen.getByRole('region',{name:'Ersetzungen je Kategorie'}).textContent).toContain('Fundstellen · 2');
+    expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value.match(/PASSWORD=/g)).toHaveLength(2);
     fireEvent.click(screen.getByRole('checkbox',{name:/Passwörter/}));
     expect((screen.getByLabelText(/Ausgabe –/) as HTMLTextAreaElement).value).toBe('');
     expect(screen.getByRole('alert').textContent).toContain('deaktiviert');

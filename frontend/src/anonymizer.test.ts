@@ -149,3 +149,22 @@ describe('extended sensitive data detection',()=>{
     expect(new LocalAnonymizer().anonymize('PASSWORD=keep-secret',[],{password:false})).toBe('PASSWORD=keep-secret');
   });
 });
+
+describe('syntax and local security boundaries',()=>{
+  it('counts multiple adjacent assignments separately without swallowing keys',()=>{
+    const e=new LocalAnonymizer(),source='PASSWORD=secret123! PASSWORD=secret123!';
+    const masked=e.anonymize(source,[],false);
+    expect(masked.match(/PASSWORD=/g)).toHaveLength(2);
+    expect(e.counts.password).toBe(2);
+    expect(e.restore(masked)).toBe(source);
+  });
+  it('recognizes passwords inside quoted connection strings without consuming other properties',()=>{
+    const e=new LocalAnonymizer();
+    const source='{"connectionString":"Server=db.example.org;User ID=DbUser;Password=secret value;Port=5432","version":"2.0"}';
+    const masked=e.anonymize(source,[],false);
+    expect(masked).not.toContain('secret value');expect(masked).not.toContain('DbUser');
+    expect(masked).toContain(';Port=5432","version":"2.0"}');
+    expect(()=>JSON.parse(masked)).not.toThrow();
+    expect(e.restore(masked)).toBe(source);
+  });
+});
