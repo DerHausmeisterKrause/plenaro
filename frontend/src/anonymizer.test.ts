@@ -211,3 +211,16 @@ describe('fail-closed secret verification and alternate formats',()=>{
     expect(e.restore(mb)).toBe(b);
   });
 });
+
+it('retains YAML quoted authorization and cookie delimiters and masks inline private-key bodies',()=>{
+  const e=new LocalAnonymizer();
+  const begin='-----BEGIN '+'PRIVATE KEY-----';
+  const source='Authorization: "Bearer token-123456"\nCookie: "sid=cookie-123456; foo=another-cookie"\nprivateKey='+begin+'fake-key-body-123-----END PRIVATE KEY-----';
+  const masked=e.anonymize(source,[],false);
+  expect(masked).toContain('Authorization: "Bearer ');
+  expect(masked).toContain('Cookie: "sid=');
+  expect(masked).toContain('; foo=');
+  expect(masked).toContain('privateKey='+begin);
+  for(const value of ['token-123456','cookie-123456','another-cookie','fake-key-body-123'])expect(masked).not.toContain(value);
+  expect(e.restore(masked)).toBe(source);
+});

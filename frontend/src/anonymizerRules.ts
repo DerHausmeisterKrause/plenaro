@@ -129,7 +129,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
       if(auth){push(offset+auth[0].length,v.slice(auth[0].length),kind,120);return;}
       if(/^(?:Bearer|Basic|Digest|Negotiate|NTLM|Token|ApiKey)$/i.test(v))return;
     }
-    if(!/^[|>][+-]?\d?$/.test(v)&&!(kind==='privateKey'&&v.includes('-----BEGIN ')))push(offset,v,kind,120);
+    if(!/^[|>][+-]?\d?$/.test(v)&&!(kind==='privateKey'&&v.startsWith('-----BEGIN')))push(offset,v,kind,120);
   };
   for(const re of [new RegExp('(?='+scalarKey+scalar+')','gidu'),new RegExp(optionKey+scalar,'gidu')]){
     for(const m of source.matchAll(re)){
@@ -149,11 +149,11 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   for(const m of source.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Za-z][\w.-]{0,100})[ \t]*=[ \t]*([^"'{\s][^\r\n]*?)[ \t]*\r?$/gmdu)){
     const kind=keyKind(m[1]);if(!kind||kind==='authorization'||kind==='cookie')continue;
     const value=m[2].split(/[ \t]+(?:#|[A-Za-z][\w.-]*[ \t]*=)|[ \t]*(?:&&|\|\||;)/,1)[0].trimEnd();
-    if(value)push(m.indices![2]![0],value,kind,126);
+    if(value&&!(kind==='privateKey'&&value.startsWith('-----BEGIN')))push(m.indices![2]![0],value,kind,126);
   }
   // Unquoted YAML values with spaces, and ADO/ODBC connection-string values.
   for(const m of source.matchAll(/^[ \t]*([A-Za-z][\w.-]{0,100})[ \t]*:[ \t]*([^"'|>{\[\s][^\r\n]*?)[ \t]*(?:[ \t]+#[^\r\n]*)?\r?$/gmdu)){
-    const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie')emit(m,2,kind,126);
+    const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie'&&!(kind==='privateKey'&&m[2].startsWith('-----BEGIN')))emit(m,2,kind,126);
   }
   for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;"'\r\n]*)(?=;|["']|$)/gimdu)){
     // A standalone log/ENV line is not a connection string. Only fields
@@ -191,14 +191,15 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     }
   }
   for(const m of source.matchAll(/(?:^|[\s\[])((?:Proxy-)?Authorization)[ \t]*:[ \t]*(?:(Bearer|Basic|Digest|Negotiate|NTLM|Token|ApiKey)[ \t]+)?([^\r\n]+)/gimdu)){
-    const v=m[3].trimEnd();if(v)push(m.indices![3]![0],v,'authorization',132);
+    const v=m[3].trimEnd();if(v&&!/^["']/.test(v))push(m.indices![3]![0],v,'authorization',132);
   }
   scan(/(?<![\p{L}\p{N}_-])Bearer[ \t]+([A-Za-z0-9._~+\/=-]{4,})(?![\p{L}\p{N}_-])/gidu,'authorization',1,122);
   scan(/(?<![\p{L}\p{N}_-])Basic[ \t]+([A-Za-z0-9+\/]{8,}={0,2})(?![\p{L}\p{N}_-])/gidu,'authorization',1,122);
   scan(/\b(?:snmp-server[ \t]+community|rocommunity6?|rwcommunity6?)[ \t]+([^ \t\r\n;]+)\b/gidu,'community',1,125);
   scan(/(?<![\w.-])(eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,})(?![\w.-])/gdu,'token',1,121);
-  for(const m of source.matchAll(/(?:^|[\s\[])(Set-Cookie|Cookie)[ \t]*:[ \t]*([^\r\n]+)/gimdu))
-    cookies(m[2],m.indices![2]![0],/^set-cookie$/i.test(m[1]));
+  for(const m of source.matchAll(/(?:^|[\s\[])(Set-Cookie|Cookie)[ \t]*:[ \t]*([^\r\n]+)/gimdu)){
+    if(!/^["']/.test(m[2]))cookies(m[2],m.indices![2]![0],/^set-cookie$/i.test(m[1]));
+  }
   let pem=false;
   for(const m of source.matchAll(/[^\r\n]*(?:\r\n|\n|\r|$)/g)){
     const line=m[0].replace(/[\r\n]+$/,'');
@@ -210,6 +211,8 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     }
   }
   // Escaped PEM in JSON and ENV values: keep the original literal newline escapes.
+  for(const m of source.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----([^\\\r\n]+?)-----END [A-Z0-9 ]*PRIVATE KEY-----/gd))
+    emit(m,1,'privateKey',150);
   for(const m of source.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(\\n|\\r\\n)(.*?)(?:\1-----END [A-Z0-9 ]*PRIVATE KEY-----|(?=["'\r\n]|$))/gd)){
     let off=m.indices![2]![0];
     for(const line of m[2].split(m[1])){if(line)push(off,line,'privateKey',150);off+=line.length+m[1].length;}
