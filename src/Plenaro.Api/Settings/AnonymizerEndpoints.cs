@@ -27,6 +27,19 @@ public static class AnonymizerEndpoints
         Categories.ToDictionary(k=>k,k=>k is not ("ticket" or "personnel" or "customer" or "contract")),
         terms??[],false,true);
 
+    private static string EscapeVariant(string value)=>value.Replace("\\","\\\\").Replace("|","\\|");
+    private static IEnumerable<string> SplitVariants(string line)
+    {
+        var value=new System.Text.StringBuilder();
+        for(int i=0;i<line.Length;i++){
+            if(line[i]=='\\'&&i+1<line.Length&&(line[i+1]=='|'||line[i+1]=='\\'))value.Append(line[++i]);
+            else if(line[i]=='|'){
+                if(value.ToString().Trim() is {Length:>0} part)yield return part;
+                value.Clear();
+            }else value.Append(line[i]);
+        }
+        if(value.ToString().Trim() is {Length:>0} last)yield return last;
+    }
     public static bool TryNormalize(string[]? terms,out string[] normalized)
     {
         normalized=[];
@@ -37,12 +50,11 @@ public static class AnonymizerEndpoints
         var count=0;
         foreach(var line in terms){
             if(string.IsNullOrWhiteSpace(line))continue;
-            var variants=line.Split('|',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var variants=SplitVariants(line).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(variants.Length==0||variants.Any(x=>x.Length>160))return false;
             foreach(var value in variants)
                 if(!seen.Add(value)||++count>400)return false;
-            groups.Add(string.Join(" | ",variants));
+            groups.Add(string.Join(" | ",variants.Select(EscapeVariant)));
         }
         normalized=groups.ToArray();return true;
     }
@@ -77,7 +89,7 @@ public static class AnonymizerEndpoints
             // Preserve legacy literal terms (including literal | characters):
             // escape separators in the new grouped configuration.
             var terms=legacy is null?[]:JsonSerializer.Deserialize<string[]>(legacy)??[];
-            return Defaults(terms.Select(x=>x.Replace("|","｜")).ToArray());
+            return Defaults(terms.Select(EscapeVariant).ToArray());
         }
         var input=JsonSerializer.Deserialize<PolicyInput>(stored,JsonOptions);
         if(input is null||!TryPolicy(input,out var policy))
@@ -102,7 +114,7 @@ public static class AnonymizerEndpoints
             if(user is null||user.IsDisabled)return Results.Unauthorized();
             http.Response.Headers.CacheControl="no-store, private";
             var policy=await ReadAsync(config,ct);
-            return Results.Ok(new{terms=policy.Terms.SelectMany(x=>x.Split('|',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)).ToArray()});
+            return Results.Ok(new{terms=policy.Terms.SelectMany(SplitVariants).ToArray()});
         });
         group.MapPut("/policy",async(PolicyInput input,HttpContext http,IAntiforgery anti,
             ClaimsPrincipal principal,UserManager<ApplicationUser> users,IConfiguration config,CancellationToken ct)=>{

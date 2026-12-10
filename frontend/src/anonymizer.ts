@@ -1,12 +1,13 @@
 // All user text, variants and reversible associations remain in browser RAM.
-import {defaultOptions,detect,configurationKeys,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span} from './anonymizerRules';
+import {defaultOptions,detect,configurationKeys,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span,type DetectionSettings} from './anonymizerRules';
+import {newMask,transformAddress} from './anonymizerNetwork';
 export {categoryLabels,defaultOptions,secretKinds,type Kind,type Options} from './anonymizerRules';
 export const MAX_TEXT=500_000;
 export const MAX_OUTPUT=3_000_000;
 export type Association={original:string;alias:string;kind:Kind;variants:string[]};
 export type Counts=Partial<Record<Kind,number>>;
 const randomId=()=>{const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('');};
-const keyOf=(kind:Kind,value:string)=>kind+'\0'+normalize(kind,value);
+const keyOf=(kind:Kind,value:string,canonical?:string)=>(secretKinds.has(kind)?'secret-value':kind)+'\0'+(canonical??normalize(kind,value));
 export class LocalAnonymizer{
   private associations=new Map<string,Association>();
   private aliases=new Map<string,Association>();
@@ -15,14 +16,15 @@ export class LocalAnonymizer{
   private nonce=randomId();
   private serial=0;
   private ipSerial=0;
+  private networkMasks=new Map<number,bigint>();
   private stats:Counts={};
   private ambiguous=0;
   get entries(){return [...this.associations.values()].map(x=>({...x,variants:[...x.variants]}));}
   get counts(){return {...this.stats};}
   get ambiguousRestorations(){return this.ambiguous;}
-  clear(){this.associations.clear();this.aliases.clear();this.occurrences.clear();this.batches.clear();this.nonce=randomId();this.serial=0;this.ipSerial=0;this.stats={};this.ambiguous=0;}
-  private aliasFor(original:string,kind:Kind,sourceLower:string):string{
-    const key=keyOf(kind,original);
+  clear(){this.associations.clear();this.aliases.clear();this.occurrences.clear();this.batches.clear();this.nonce=randomId();this.serial=0;this.ipSerial=0;this.networkMasks.clear();this.stats={};this.ambiguous=0;}
+  private aliasFor(original:string,kind:Kind,sourceLower:string,canonical?:string):string{
+    const key=keyOf(kind,original,canonical);
     const previous=this.associations.get(key);
     if(previous){
       if(!previous.variants.includes(original)){
@@ -33,6 +35,17 @@ export class LocalAnonymizer{
     }
     if(this.associations.size>=5000)throw new Error('Zu viele Zuordnungen. Bitte einen neuen Vorgang beginnen.');
     let alias='';
+    const family=kind==='ipv4'||kind==='network'&&!original.includes(':')?32:
+      kind==='ipv6'||kind==='network'?128:0;
+    const mask=this.networkMasks.get(family);
+    if(mask!==undefined){
+      alias=transformAddress(original,mask);
+      if(sourceLower.includes(alias.toLowerCase())||this.aliases.has(alias.toLowerCase()))
+        throw new Error('Netzwerk-Ersatz kollidiert. Bitte neuen Vorgang beginnen.');
+      const entry={original,alias,kind,variants:[original]};
+      this.associations.set(key,entry);this.aliases.set(alias.toLowerCase(),entry);
+      return alias;
+    }
     do{
       const i=++this.serial;
       if(kind==='ipv4'||kind==='network'&&!original.includes(':')){
@@ -77,13 +90,13 @@ export class LocalAnonymizer{
     });
     return patterns.length?new RegExp(patterns.join('|'),'giu'):null;
   }
-  anonymize(source:string,terms:string[],detectNames:boolean|Options=true):string{
+  anonymize(source:string,terms:string[],detectNames:boolean|Options=true,settings:DetectionSettings={}):string{
     if(source.length>MAX_TEXT)throw new Error('Text zu lang. Bitte in Abschnitte aufteilen.');
     const options={...defaultOptions,...(typeof detectNames==='boolean'?{name:detectNames}:detectNames)};
-    const snapshot={associations:new Map(this.associations),aliases:new Map(this.aliases),serial:this.serial,ipSerial:this.ipSerial};
+    const snapshot={associations:new Map(this.associations),aliases:new Map(this.aliases),serial:this.serial,ipSerial:this.ipSerial,networkMasks:new Map(this.networkMasks)};
     this.stats={};this.ambiguous=0;
     try{
-      const candidates=detect(source,terms,options);
+      const candidates=detect(source,terms,options,settings);
       const known=this.aliasRegex(),existing=new Map<number,number>();
       const aliasMask=new Uint8Array(source.length);
       if(known)for(const m of source.matchAll(known)){existing.set(m.index!,m.index!+m[0].length);aliasMask.fill(1,m.index!,m.index!+m[0].length);}
@@ -120,17 +133,17 @@ export class LocalAnonymizer{
       }
       // Merge crossing secret spans rather than leak a discarded match's tail.
       const learned=new Map<string,Kind>();
-      for(const s of candidates)if(['name','hostname','username'].includes(s.kind)&&s.value.length>=3)
+      for(const s of candidates.filter(x=>['name','hostname','username'].includes(x.kind)&&x.value.length>=3).sort((a,b)=>a.priority-b.priority))
         learned.set(s.value.toLowerCase(),s.kind);
       for(const entry of this.associations.values())if(options[entry.kind]&&['name','hostname','username'].includes(entry.kind)&&entry.original.length>=3)
-        learned.set(entry.original.toLowerCase(),entry.kind);
+        if(!learned.has(entry.original.toLowerCase()))learned.set(entry.original.toLowerCase(),entry.kind);
       const learnedValues=[...learned.keys()].sort((a,b)=>b.length-a.length);
       for(let i=0;i<learnedValues.length;i+=200){
-        const re=new RegExp('(?<![\\p{L}\\p{N}_-])(?:'+learnedValues.slice(i,i+200).map(escapeRegex).join('|')+')(?![\\p{L}\\p{N}_-])','giu');
+        const re=new RegExp('(?<![\\p{L}\\p{N}_.-])(?:'+learnedValues.slice(i,i+200).map(escapeRegex).join('|')+')(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_-])','giu');
         for(const m of source.matchAll(re)){
           const kind=learned.get(m[0].toLowerCase());if(!kind)continue;
           if(candidates.length>=180_000)throw new Error('Zu viele Fundstellen. Bitte Text aufteilen.');
-          candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind,priority:39});
+          candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind,priority:kind==='username'?98:kind==='hostname'?71:39});
         }
       }
       const merged=mergeSecrets(candidates.filter(s=>secretKinds.has(s.kind)&&!insideAlias(s)));
@@ -154,14 +167,39 @@ export class LocalAnonymizer{
         occupied.fill(1,s.start,s.end);accepted.push(s);
       }
       accepted.sort((a,b)=>a.start-b.start);
+      for(const s of accepted.filter(s=>s.kind==='network')){
+        const bits=s.value.includes(':')?128:32;
+        if(!this.networkMasks.has(bits)){
+          if([...this.associations.values()].some(e=>e.kind===(bits===32?'ipv4':'ipv6')))
+            throw new Error('Neue Netzwerke nach Einzeladressen: Bitte neuen Vorgang beginnen.');
+          this.networkMasks.set(bits,newMask(bits));
+        }
+      }
+      const irreversible=new Map<string,string>();
       const sourceLower=source.toLowerCase(),nextOccurrences=new Map<string,string[]>();
       const counts:Counts={};
       let output='',offset=0;
       for(const s of accepted){
-        const alias=this.aliasFor(s.value,s.kind,sourceLower);
+        let alias:string;
+        const permanent=secretKinds.has(s.kind)&&settings.reversibleSecrets===false;
+        if(permanent){
+          const old=irreversible.get(s.value);
+          if(old)alias=old;
+          else{
+            do{alias='X-'+this.nonce+'-'+(++this.serial)+'-Z';}
+            while(sourceLower.includes(alias.toLowerCase())||this.aliases.has(alias.toLowerCase()));
+            if(this.aliases.size>=5000)throw new Error('Zu viele Zuordnungen.');
+            irreversible.set(s.value,alias);
+            // Store only the replacement itself for idempotence; not the
+            // original, fingerprint or occurrence sequence.
+            this.aliases.set(alias.toLowerCase(),{original:alias,alias,kind:s.kind,variants:[]});
+          }
+        }else alias=this.aliasFor(s.value,s.kind,sourceLower,s.canonical);
         const key=alias.toLowerCase();
-        if(!nextOccurrences.has(key))nextOccurrences.set(key,[]);
-        nextOccurrences.get(key)!.push(s.value);
+        if(!permanent){
+          if(!nextOccurrences.has(key))nextOccurrences.set(key,[]);
+          nextOccurrences.get(key)!.push(s.value);
+        }
         counts[s.kind]=(counts[s.kind]??0)+1;
         output+=source.slice(offset,s.start)+alias;offset=s.end;
         if(output.length>MAX_OUTPUT)throw new Error('Ausgabe zu groß. Bitte Text aufteilen.');
@@ -173,6 +211,16 @@ export class LocalAnonymizer{
       // output instead of corrupting the syntax or exposing the value.
       for(const re of secretPatterns){re.lastIndex=0;if(re.test(output))
         throw new Error('Ein erkannter Geheimwert ist noch enthalten (z. B. identischer Konfigurationsschlüssel). Keine Ausgabe erzeugt. Bitte Eingabe prüfen.');}
+      // Verify all high-confidence categories against unchanged output. A
+      // recognised alias may contain a domain/IP/name-like substring; never
+      // flag it as a new leak. Uncertain heuristics remain review-required.
+      const aliases=this.aliasRegex(),covered=new Uint8Array(output.length);
+      if(aliases)for(const m of output.matchAll(aliases))covered.fill(1,m.index!,m.index!+m[0].length);
+      for(const s of detect(output,terms,options,settings)){
+        if(covered.subarray(s.start,s.end).includes(1))continue;
+        if(secretKinds.has(s.kind)||s.kind==='term'||s.priority>=90)
+          throw new Error('Sensible Restfundstelle. Keine Ausgabe erzeugt.');
+      }
       for(const [alias,variants] of nextOccurrences)this.occurrences.set(alias,variants);
       if(nextOccurrences.size){
         this.batches.delete(output);this.batches.set(output,nextOccurrences);
@@ -182,7 +230,7 @@ export class LocalAnonymizer{
       return output;
     }catch(e){
       this.associations=snapshot.associations;this.aliases=snapshot.aliases;
-      this.serial=snapshot.serial;this.ipSerial=snapshot.ipSerial;
+      this.serial=snapshot.serial;this.ipSerial=snapshot.ipSerial;this.networkMasks=snapshot.networkMasks;
       this.stats={};throw e;
     }
   }
@@ -196,7 +244,7 @@ export class LocalAnonymizer{
     for(const m of source.matchAll(regex)){const key=m[0].toLowerCase();totals.set(key,(totals.get(key)??0)+1);}
     const result=source.replace(regex,value=>{
       const key=value.toLowerCase(),entry=this.aliases.get(key);
-      if(!entry)return value;
+      if(!entry||entry.variants.length===0)return value;
       this.stats[entry.kind]=(this.stats[entry.kind]??0)+1;
       const index=used.get(key)??0;used.set(key,index+1);
       const variants=batch?.get(key)??this.occurrences.get(key);
