@@ -39,7 +39,7 @@ PUBLIC_SUFFIXES = (
     "jsdelivr.net", "schema.org", "schemas.microsoft.com",
 )
 EXAMPLE_SUFFIXES = ("example.com","example.org","example.net","example.invalid",
-                    "invalid","test","localhost")
+                    "invalid","test","example","localhost")
 HOST_LITERAL = re.compile(
     rb"(?i)(?:https?://(?:[^/\s'\"<>]+@)?|(?<=[a-z0-9._%+-])@)"
     rb"([a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]*)(?![a-z0-9.-])"

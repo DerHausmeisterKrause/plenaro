@@ -23,16 +23,34 @@ export function canonicalNetwork(value:string):string{
   const [ip,p]=value.split('/'),prefix=Number(p),{bits,number}=addressNumber(ip);
   return formatAddress(networkBase(number,bits,prefix),bits)+'/'+prefix;
 }
-export function newMask(bits:number):bigint{
-  const bytes=new Uint8Array(bits/8);crypto.getRandomValues(bytes);
-  // Flip the leading bit so no non-default network retains its prefix.
-  bytes[0]|=128;
-  return bytes.reduce((n,x)=>(n<<8n)|BigInt(x),0n);
-}
-export function transformAddress(value:string,mask:bigint):string{
-  const [ip,p]=value.split('/'),{bits,number}=addressNumber(ip);
-  const transformed=number^mask;
-  if(p===undefined)return formatAddress(transformed,bits);
-  const prefix=Number(p);
-  return formatAddress(networkBase(transformed,bits,prefix),bits)+'/'+prefix;
+// A random binary prefix permutation, not a single reversible XOR mask.
+// A known original/alias pair does not reveal the permutation of unrelated
+// prefixes. The topology itself is intentionally preserved.
+export class PrefixMapper {
+  private branches:Map<bigint,boolean>;
+  private random=new Uint8Array(256);
+  private cursor=2048;
+  constructor(branches?:Map<bigint,boolean>){this.branches=branches?new Map(branches):new Map();}
+  clone(){return new PrefixMapper(this.branches);}
+  private bit(prefix:bigint):boolean{
+    if(prefix===1n)return true; // flip the leading bit
+    const old=this.branches.get(prefix);
+    if(old!==undefined)return old;
+    if(this.cursor>=2048){crypto.getRandomValues(this.random);this.cursor=0;}
+    const v=(this.random[this.cursor>>3]&(1<<(this.cursor&7)))!==0;
+    this.cursor++;this.branches.set(prefix,v);return v;
+  }
+  transform(value:string):string{
+    const [ip,p]=value.split('/'),{bits,number}=addressNumber(ip);
+    const length=p===undefined?bits:Number(p);
+    let prefix=1n,result=0n;
+    for(let i=0;i<length;i++){
+      const bit=(number>>BigInt(bits-i-1))&1n;
+      result=(result<<1n)|(bit^(this.bit(prefix)?1n:0n));
+      prefix=(prefix<<1n)|bit;
+    }
+    result<<=BigInt(bits-length);
+    const formatted=formatAddress(result,bits);
+    return p===undefined?formatted:formatted+'/'+length;
+  }
 }

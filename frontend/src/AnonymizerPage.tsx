@@ -70,8 +70,9 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     const reload=async()=>{
       if(running||inFlight.current)return;
       running=true;
-      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted&&!inFlight.current)applyPolicy(p);}
-      catch{if(!controller.signal.aborted&&!inFlight.current){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
+      const start=epoch.current;
+      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted&&!inFlight.current&&start===epoch.current)applyPolicy(p);}
+      catch{if(!controller.signal.aborted&&!inFlight.current&&start===epoch.current){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
       finally{running=false;}
     };
     void reload();
@@ -129,7 +130,8 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
         <button className="button button-secondary" type="button" disabled={busy} onClick={()=>{invalidate();setRevision(x=>x+1);}}>Richtlinie neu laden</button>
       </div>
       <p role="status">{policy===null?'Zentrale Richtlinie wird benötigt.':policy.terms.length+' globale Begriffsgruppen · zentral verwaltet'}</p>
-      {policy&&!policy.reversibleSecrets&&<p className="um-hint">Geheimnisse werden dauerhaft ersetzt und sind nicht wiederherstellbar. Gleiche Geheimwerte erhalten innerhalb einer Verarbeitung denselben Ersatz.</p>}
+      {policy&&!policy.reversibleSecrets&&<p className="um-hint">Geheimnisse werden ohne Rückzuordnung ersetzt. Gleiche Geheimwerte erhalten innerhalb einer Verarbeitung denselben Ersatz. Die Eingabe selbst bleibt bis zum Löschen im Arbeitsspeicher. Ersatz-IP-Adressen bei CIDR können außerhalb reservierter Beispielnetze liegen und sind keine Verbindungsziele.</p>}
+      {mode==='restore'&&output&&<p className="um-feedback">Wiederhergestellte Ausgabe enthält Originalwerte. Nicht an externe KI weitergeben.</p>}
       <div className="anonymizer-grid">
         <div className="um-form">
           <label htmlFor="anon-input">Eingabe – Originaltext oder KI-Antwort</label>

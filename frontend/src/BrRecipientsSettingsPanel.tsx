@@ -53,12 +53,12 @@ export function BrRecipientsSettingsPanel(){
     <form className="um-form" onSubmit={e=>void submit(e)}>
       <label htmlFor="br-recipient-1">E-Mail-Empfänger 1</label>
       <input id="br-recipient-1" type="email" maxLength={254}
-        placeholder="vorgesetzter@firma.de" autoComplete="off"
+        placeholder="vorgesetzter@example.org" autoComplete="off"
         value={form.recipient1}
         onChange={e=>setForm({...form,recipient1:e.target.value})}/>
       <label htmlFor="br-recipient-2">E-Mail-Empfänger 2 (optional)</label>
       <input id="br-recipient-2" type="email" maxLength={254}
-        placeholder="team@firma.de" autoComplete="off"
+        placeholder="team@example.org" autoComplete="off"
         value={form.recipient2}
         onChange={e=>setForm({...form,recipient2:e.target.value})}/>
       <p className="um-hint">Die Mail wird aus deinem persönlichen Microsoft-365-Postfach

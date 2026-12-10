@@ -17,10 +17,10 @@ it('opens supported files as on-demand previews and resolves only requested CID 
       ok:true,status:200,json:async()=>({
         ticketId:'77',ticketNumber:'77',title:'Test',articles:[{
           id:'12',subject:'Logo',from:'Kunde',to:'helpdesk',replyTo:'',
-          body:'<p>Text</p><img src="cid:logo@beispiel.de"><img src="https://tracking.invalid/t.png">',
+          body:'<p>Text</p><img src="cid:logo@example.org"><img src="https://tracking.invalid/t.png">',
           contentType:'text/html',senderType:'customer',channel:'Email',
           created:'2026-11-02 12:00',attachments:[
-            {id:'5',filename:'logo.png',contentType:'image/png',contentId:'<LOGO@BEISPIEL.DE>',
+            {id:'5',filename:'logo.png',contentType:'image/png',contentId:'<LOGO@EXAMPLE.ORG>',
               size:123,disposition:'inline'},
             {id:'6',filename:'Angebot.pdf',contentType:'application/pdf',contentId:'',
               size:10240,disposition:'attachment'},

@@ -61,7 +61,7 @@ afterEach(cleanup);
 
 describe('Favorite iframe bootstrap',()=>{
   it('treats SharePoint Excel as a normal proxied favorite',async()=>{
-    const url='https://tenant.sharepoint.com/:x:/r/sites/team/Shared%20Documents/plan.xlsx?web=1';
+    const url='https://tenant.sharepoint.example.org/:x:/r/sites/team/Shared%20Documents/plan.xlsx?web=1';
     mocks.loadFavorites.mockResolvedValue([{...favorite,name:'Excel',url}]);
     renderStrictFavorite();
     expect(await screen.findByTitle('Excel')).toBeTruthy();

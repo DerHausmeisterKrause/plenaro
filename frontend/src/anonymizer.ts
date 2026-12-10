@@ -1,6 +1,6 @@
 // All user text, variants and reversible associations remain in browser RAM.
 import {defaultOptions,detect,configurationKeys,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span,type DetectionSettings} from './anonymizerRules';
-import {newMask,transformAddress} from './anonymizerNetwork';
+import {PrefixMapper} from './anonymizerNetwork';
 export {categoryLabels,defaultOptions,secretKinds,type Kind,type Options} from './anonymizerRules';
 export const MAX_TEXT=500_000;
 export const MAX_OUTPUT=3_000_000;
@@ -16,7 +16,7 @@ export class LocalAnonymizer{
   private nonce=randomId();
   private serial=0;
   private ipSerial=0;
-  private networkMasks=new Map<number,bigint>();
+  private networkMasks=new Map<number,PrefixMapper>();
   private stats:Counts={};
   private ambiguous=0;
   get entries(){return [...this.associations.values()].map(x=>({...x,variants:[...x.variants]}));}
@@ -39,7 +39,7 @@ export class LocalAnonymizer{
       kind==='ipv6'||kind==='network'?128:0;
     const mask=this.networkMasks.get(family);
     if(mask!==undefined){
-      alias=transformAddress(original,mask);
+      alias=mask.transform(original);
       if(sourceLower.includes(alias.toLowerCase())||this.aliases.has(alias.toLowerCase()))
         throw new Error('Netzwerk-Ersatz kollidiert. Bitte neuen Vorgang beginnen.');
       const entry={original,alias,kind,variants:[original]};
@@ -93,7 +93,7 @@ export class LocalAnonymizer{
   anonymize(source:string,terms:string[],detectNames:boolean|Options=true,settings:DetectionSettings={}):string{
     if(source.length>MAX_TEXT)throw new Error('Text zu lang. Bitte in Abschnitte aufteilen.');
     const options={...defaultOptions,...(typeof detectNames==='boolean'?{name:detectNames}:detectNames)};
-    const snapshot={associations:new Map(this.associations),aliases:new Map(this.aliases),serial:this.serial,ipSerial:this.ipSerial,networkMasks:new Map(this.networkMasks)};
+    const snapshot={associations:new Map(this.associations),aliases:new Map(this.aliases),serial:this.serial,ipSerial:this.ipSerial,networkMasks:new Map([...this.networkMasks].map(([bits,mapper])=>[bits,mapper.clone()]))};
     this.stats={};this.ambiguous=0;
     try{
       const candidates=detect(source,terms,options,settings);
@@ -172,7 +172,7 @@ export class LocalAnonymizer{
         if(!this.networkMasks.has(bits)){
           if([...this.associations.values()].some(e=>e.kind===(bits===32?'ipv4':'ipv6')))
             throw new Error('Neue Netzwerke nach Einzeladressen: Bitte neuen Vorgang beginnen.');
-          this.networkMasks.set(bits,newMask(bits));
+          this.networkMasks.set(bits,new PrefixMapper());
         }
       }
       const irreversible=new Map<string,string>();

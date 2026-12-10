@@ -225,7 +225,7 @@ export function TaskSegmentsPanel({ taskId }: { taskId: string | null }) {
         </div>
         <label>Kurzbeschreibung <input maxLength={1000} value={note} onChange={e => setNote(e.target.value)}/></label>
         <label>Teilnehmer (E-Mail) <input value={participants} onChange={e => setParticipants(e.target.value)}
-          placeholder="name@firma.de, weitere@firma.de"/></label>
+          placeholder="name@example.org, weitere@example.org"/></label>
         <p className="um-hint">Mehrere E-Mail-Adressen mit Komma oder Semikolon trennen. Bei verbundener Outlook-Anmeldung werden Kalendereinladungen versendet.</p>
         {availability && <div className={availability.available ? 'um-feedback success' : 'um-feedback failure'}
           role="status">
