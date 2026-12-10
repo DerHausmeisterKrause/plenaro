@@ -50,6 +50,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
   const epoch=useRef(0);
+  const policyRequest=useRef(0);
   function invalidate(clearMapping=false){
     epoch.current++;setOutput('');setStats({});setAmbiguity(0);
     if(clearMapping){engine.clear();setCount(0);setOpened(false);}
@@ -70,9 +71,9 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     const reload=async()=>{
       if(running||inFlight.current)return;
       running=true;
-      const start=epoch.current;
-      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted&&!inFlight.current&&start===epoch.current)applyPolicy(p);}
-      catch{if(!controller.signal.aborted&&!inFlight.current&&start===epoch.current){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
+      const request=++policyRequest.current;
+      try{const p=await loadPolicy(controller.signal);if(!controller.signal.aborted&&!inFlight.current&&request===policyRequest.current)applyPolicy(p);}
+      catch{if(!controller.signal.aborted&&!inFlight.current&&request===policyRequest.current){invalidate();setPolicy(null);setError('Zentrale Richtlinie nicht verfügbar. Ausgabe gesperrt.');}}
       finally{running=false;}
     };
     void reload();
@@ -86,6 +87,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
     if(inFlight.current)return;
     inFlight.current=true;setBusy(true);setError('');setNotice('');invalidate();setMode(next);
     const start=epoch.current;
+    policyRequest.current++;
     try{
       const latest=await loadPolicy();
       if(start!==epoch.current)return;
@@ -104,7 +106,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
   }
   async function copy(){
     if(inFlight.current)return;
-    inFlight.current=true;setBusy(true);const start=epoch.current;
+    inFlight.current=true;setBusy(true);const start=epoch.current;policyRequest.current++;
     try{
       const latest=await loadPolicy();
       if(start!==epoch.current||!applyPolicy(latest))return;

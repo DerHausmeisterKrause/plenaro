@@ -58,6 +58,15 @@ public static class AnonymizerEndpoints
         }
         normalized=groups.ToArray();return true;
     }
+    private static string FoldVariant(string value,bool accentInsensitive)
+    {
+        var normalized=value.Normalize(System.Text.NormalizationForm.FormKD).ToLowerInvariant();
+        if(!accentInsensitive)return normalized;
+        return new string(normalized.Where(c=>System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+            is not (System.Globalization.UnicodeCategory.NonSpacingMark or
+                System.Globalization.UnicodeCategory.SpacingCombiningMark or
+                System.Globalization.UnicodeCategory.EnclosingMark)).ToArray()).Replace("ß","ss");
+    }
     public static bool TryPolicy(PolicyInput input,out Policy policy)
     {
         policy=Defaults();
@@ -65,6 +74,14 @@ public static class AnonymizerEndpoints
             Categories.Any(k=>!input.Categories.ContainsKey(k))||
             input.ReversibleSecrets is null||input.AccentInsensitive is null||
             !TryNormalize(input.Terms,out var terms))return false;
+        var assigned=new Dictionary<string,int>(StringComparer.Ordinal);
+        for(int i=0;i<terms.Length;i++){
+            foreach(var value in SplitVariants(terms[i])){
+                var folded=FoldVariant(value,input.AccentInsensitive.Value);
+                if(folded.Length==0||(assigned.TryGetValue(folded,out var previous)&&previous!=i))return false;
+                assigned[folded]=i;
+            }
+        }
         policy=new(Categories.ToDictionary(k=>k,k=>input.Categories[k]),terms,
             input.ReversibleSecrets.Value,input.AccentInsensitive.Value);
         return true;
