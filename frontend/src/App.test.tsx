@@ -312,6 +312,12 @@ beforeEach(() => {
         enabled: outlookEnabled, linked: outlookEnabled, vaultReady: true, connected: outlookEnabled,
       }),
     };
+    if(path==='/api/v1/graph/calendar/people')return {ok:true,status:200,json:async()=>[{name:'Alex Beispiel',email:'alex@example.org'}]};
+    if(path==='/api/v1/graph/calendar/availability'){
+      const body=JSON.parse(String(options?.body));
+      const n=(Date.parse(body.end)-Date.parse(body.start))/900000;
+      return {ok:true,status:200,json:async()=>body.addresses.map((email:string)=>({email,slots:email==='alex@example.org'?'0'.repeat(38)+'22'+'0'.repeat(n-40):null}))};
+    }
     if(path==='/api/v1/graph/calendar/events'&&options?.method==='POST')return {
       ok:true,status:200,json:async()=>({id:'created-outlook-event'}),
     };
@@ -990,8 +996,8 @@ describe('Plenaro web shell', () => {
     const slot=screen.getAllByRole('button',{name:/09:30 Termin erstellen/})[0];
     fireEvent.click(slot);
     const dialog=await screen.findByRole('dialog',{name:'Neuer Outlook-Termin'});
-    expect((within(dialog).getByLabelText('Beginn') as HTMLInputElement).value.endsWith('T09:30')).toBe(true);
-    expect((within(dialog).getByLabelText('Ende') as HTMLInputElement).value.endsWith('T10:00')).toBe(true);
+    expect((within(dialog).getByLabelText('Von') as HTMLInputElement).value==='09:30').toBe(true);
+    expect((within(dialog).getByLabelText('Bis') as HTMLInputElement).value==='10:00').toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Betreff'),{target:{value:'Teamrunde'}});
     fireEvent.change(within(dialog).getByLabelText('Erforderliche Teilnehmer'),{target:{value:'a@example.org; b@example.org'}});
     fireEvent.change(within(dialog).getByLabelText('Optionale Teilnehmer'),{target:{value:'c@example.org'}});
@@ -1004,6 +1010,26 @@ describe('Plenaro web shell', () => {
         body.optionalAttendees[0]==='c@example.org'&&!!body.transactionId;
     })).toBe(true));
     await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Neuer Outlook-Termin'})).toBeNull());
+  });
+
+  it('schlägt Teilnehmer vor und zeigt bestätigte sowie unbekannte Frei/Gebucht-Zeiten',async()=>{
+    outlookEnabled=true;
+    renderAt('/week');
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Neuer Termin'})).toHaveProperty('disabled',false));
+    fireEvent.click(screen.getAllByRole('button',{name:/09:30 Termin erstellen/})[0]);
+    const dialog=await screen.findByRole('dialog',{name:'Neuer Outlook-Termin'});
+    const input=within(dialog).getByLabelText('Erforderliche Teilnehmer');
+    fireEvent.focus(input);
+    fireEvent.change(input,{target:{value:'Alex'}});
+    fireEvent.click(await within(dialog).findByRole('button',{name:/Alex Beispiel/}));
+    expect((input as HTMLInputElement).value).toContain('alex@example.org');
+    await within(dialog).findByText(/mindestens ein Teilnehmer belegt/);
+    fireEvent.click(within(dialog).getByRole('button',{name:'Terminbeginn 10:00'}));
+    expect((within(dialog).getByLabelText('Von') as HTMLInputElement).value).toBe('10:00');
+    expect((within(dialog).getByLabelText('Bis') as HTMLInputElement).value).toBe('10:30');
+    fireEvent.change(within(dialog).getByLabelText('Optionale Teilnehmer'),{target:{value:'unknown@example.org'}});
+    await within(dialog).findByText('unknown@example.org · unbekannt');
+    expect(within(dialog).queryByRole('button',{name:'Terminbeginn 10:00'})).toBeNull();
   });
 
   it('erhält die Scrollposition der Wochenplanung beim Aktualisieren',async()=>{
