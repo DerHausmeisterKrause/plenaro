@@ -57,7 +57,7 @@ export function AnonymizerPage({active,knownName,knownEmail}:{active:boolean;kno
         setOutput(engine.restore(input));
       }
       setCount(engine.entries.length);setStats(engine.counts);setAmbiguity(engine.ambiguousRestorations);
-    }catch(e){setCount(engine.entries.length);setStats({});setError(e instanceof Error?e.message:'Verarbeitung fehlgeschlagen.');}
+    }catch{setCount(engine.entries.length);setStats({});setError('Verarbeitung fehlgeschlagen. Keine Ausgabe erzeugt. Eingabe, Kategorien und Größenlimits prüfen.');}
   }
   async function copy(){
     try{await navigator.clipboard.writeText(output);setNotice('Ausgabe kopiert.');}

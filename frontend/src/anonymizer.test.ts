@@ -95,6 +95,9 @@ describe('extended sensitive data detection',()=>{
     expect(masked.split('\n')[5]).toBe('MAC: '+mac[0]);
     expect(new Set(masked.split('\n')[6].split(' ')).size).toBe(1);
     expect(e.restore(masked)).toBe(source);
+    expect(e.ambiguousRestorations).toBe(0);
+    const edited='KI: '+masked.split('\n')[0].split(' ')[0];
+    expect(e.restore(edited)).toBe('KI: ACME');
     expect(e.ambiguousRestorations).toBeGreaterThan(0);
   });
   it('handles national/international phones and preserves technical diagnostics',()=>{
@@ -166,5 +169,45 @@ describe('syntax and local security boundaries',()=>{
     expect(masked).toContain(';Port=5432","version":"2.0"}');
     expect(()=>JSON.parse(masked)).not.toThrow();
     expect(e.restore(masked)).toBe(source);
+  });
+});
+
+describe('fail-closed secret verification and alternate formats',()=>{
+  it('masks repeated embedded secrets and retains an exact round trip',()=>{
+    const e=new LocalAnonymizer(),source='PASSWORD=key123456\nprefixkey123456suffix';
+    const masked=e.anonymize(source,[],false);
+    expect(masked).not.toContain('key123456');
+    expect(e.restore(masked)).toBe(source);
+    expect(e.anonymize(masked,[],false)).toBe(masked);
+  });
+  it('refuses output if a detected secret is also an immutable config key',()=>{
+    const e=new LocalAnonymizer();
+    expect(()=>e.anonymize('password=password',[],false)).toThrow(/Geheimwert/);
+    expect(e.entries).toHaveLength(0);
+  });
+  it('masks opaque cookies, final connection password, trailing IPv4 punctuation and spaced user paths',()=>{
+    const e=new LocalAnonymizer(),source=[
+      'Cookie: opaque-cookie-value',
+      '{"connectionString":"Server=db.example.org;Password=secret value"}',
+      'IP 10.1.1.1.',
+      'C:\\Users\\Max Beispiel\\file.txt',
+      '"\\\\fileserver\\Private Share\\Folder Name\\report.txt"'
+    ].join('\n');
+    const masked=e.anonymize(source,[],false);
+    for(const value of ['opaque-cookie-value','secret value','10.1.1.1','Max Beispiel','Private Share','Folder Name'])expect(masked).not.toContain(value);
+    expect(e.restore(masked)).toBe(source);
+  });
+  it('prioritizes a global first name but removes the remaining surname',()=>{
+    const e=new LocalAnonymizer(),source='Max Mustermann';
+    const masked=e.anonymize(source,['Max']);
+    expect(masked).not.toContain('Mustermann');
+    expect(e.entries.find(x=>x.original==='Max')?.kind).toBe('term');
+    expect(e.restore(masked)).toBe(source);
+  });
+  it('retains the original case sequence of recent unchanged batches',()=>{
+    const e=new LocalAnonymizer(),a='ACME acme',b='Acme AcMe acme';
+    const ma=e.anonymize(a,['ACME']),mb=e.anonymize(b,['ACME']);
+    expect(e.restore(ma)).toBe(a);
+    expect(e.restore(mb)).toBe(b);
   });
 });

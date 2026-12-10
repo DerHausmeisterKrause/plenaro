@@ -3,6 +3,7 @@
 - [x] Vorhandenen LocalAnonymizer und alte WPF ProtectedValue-Logik geprüft; keine parallele Engine.
 - [x] Lokale Erkennung von Geheimnissen, Telefon, MAC, CIDR, Benutzern, DNs, UNC, Bank-/Adressdaten und optionalen IDs; typabhängige Normalisierung, Geheimnisse case-sensitiv, Schutz überlappender Geheimnisse, Wiederholungen und bestehender Aliasse.
 - [x] Namensheuristik mit Kontext und Vornamenliste statt beliebiger deutscher Substantivpaare; Kategorie-Schalter und Fundstellenstatistik. 500.000 Zeichen Eingabe; keine Speicherung oder KI-Anbindung.
+- [x] Nachprüfung auf erkannte nichttriviale Geheimwerte, bei Konflikt keine Ausgabe; Schlüssel bei Wiederholungssuche geschützt. Vier zuletzt unveränderte Ausgaben lokal mit Fundstellenhistorie.
 - [x] Varianten pro Alias, Reihenfolge beim direkten Roundtrip; bei KI-Änderungen nicht eindeutig, Warnung. Keine Garantie vollständiger Anonymität, insbesondere unmarkierte/obskure Geheimnisse, unbekannte Namen und internationale Anschriften.
 - [ ] CI und produktive Abnahme; weitere Formate aus realen, bereinigten Testfällen ergänzen. Keine Migration oder Containeränderung.
 

@@ -1,5 +1,5 @@
 // All user text, variants and reversible associations remain in browser RAM.
-import {defaultOptions,detect,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span} from './anonymizerRules';
+import {defaultOptions,detect,configurationKeys,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span} from './anonymizerRules';
 export {categoryLabels,defaultOptions,secretKinds,type Kind,type Options} from './anonymizerRules';
 export const MAX_TEXT=500_000;
 export const MAX_OUTPUT=3_000_000;
@@ -11,6 +11,7 @@ export class LocalAnonymizer{
   private associations=new Map<string,Association>();
   private aliases=new Map<string,Association>();
   private occurrences=new Map<string,string[]>();
+  private batches=new Map<string,Map<string,string[]>>();
   private nonce=randomId();
   private serial=0;
   private ipSerial=0;
@@ -19,7 +20,7 @@ export class LocalAnonymizer{
   get entries(){return [...this.associations.values()].map(x=>({...x,variants:[...x.variants]}));}
   get counts(){return {...this.stats};}
   get ambiguousRestorations(){return this.ambiguous;}
-  clear(){this.associations.clear();this.aliases.clear();this.occurrences.clear();this.nonce=randomId();this.serial=0;this.ipSerial=0;this.stats={};this.ambiguous=0;}
+  clear(){this.associations.clear();this.aliases.clear();this.occurrences.clear();this.batches.clear();this.nonce=randomId();this.serial=0;this.ipSerial=0;this.stats={};this.ambiguous=0;}
   private aliasFor(original:string,kind:Kind,sourceLower:string):string{
     const key=keyOf(kind,original);
     const previous=this.associations.get(key);
@@ -53,7 +54,7 @@ export class LocalAnonymizer{
       }else{
         const prefix:Partial<Record<Kind,string>>={name:'Person',term:'Begriff',hostname:'Host',username:'User',
           phone:'Telefon',ldap:'DN',path:'Pfad',ticket:'Ticket',personnel:'Personal',customer:'Kunde',contract:'Vertrag',iban:'IBAN',bic:'BIC',address:'Adresse'};
-        alias=(prefix[kind]??'X')+'-'+this.nonce+'-'+i;
+        alias=secretKinds.has(kind)?'X-'+this.nonce+'-'+i+'-Z':(prefix[kind]??'Value')+'-'+this.nonce+'-'+i;
       }
     }while(sourceLower.includes(alias.toLowerCase())||this.aliases.has(alias.toLowerCase()));
     const entry={original,alias,kind,variants:[original]};
@@ -69,7 +70,9 @@ export class LocalAnonymizer{
       if(x.kind==='ipv4'||x.kind==='network')
         return '(?<![\\p{L}\\p{N}.])'+token+'(?![\\p{L}\\p{N}]|\\.\\d)';
       if(x.kind==='mac')return '(?<![\\p{L}\\p{N}:])'+token+'(?![\\p{L}\\p{N}:])';
-      if(x.kind==='privateKey')return '(?:(?<![\\p{L}\\p{N}_-])|(?<=\\\\n))'+token+'(?![\\p{L}\\p{N}_-])';
+      // Random session nonce plus a fixed terminator permits restoration
+      // even when a repeated secret was embedded within another value.
+      if(secretKinds.has(x.kind))return token;
       return '(?<![\\p{L}\\p{N}_-])'+token+'(?![\\p{L}\\p{N}_-])';
     });
     return patterns.length?new RegExp(patterns.join('|'),'giu'):null;
@@ -87,15 +90,30 @@ export class LocalAnonymizer{
       const insideAlias=(span:Span)=>aliasMask.subarray(span.start,span.end).every(x=>x===1);
       // Propagate nontrivial labelled secrets to unlabelled repeats. Short
       // values (e.g. '1') are only masked in context to avoid destroying logs.
+      function mergeSecrets(spans:Span[]):Span[]{
+        const merged:Span[]=[];
+        for(const s of spans.sort((a,b)=>a.start-b.start||b.end-a.end||b.priority-a.priority)){
+          const last=merged.at(-1);
+          if(last&&s.start<last.end){
+            if(s.end>last.end){last.end=s.end;last.value=source.slice(last.start,last.end);}
+            if(s.priority>last.priority){last.kind=s.kind;last.priority=s.priority;}
+          }else merged.push({...s});
+        }
+        return merged;
+      }
+      const initial=mergeSecrets(candidates.filter(s=>secretKinds.has(s.kind)&&!insideAlias(s)));
       const secrets=new Map<string,Kind>();
-      for(const s of candidates)if(secretKinds.has(s.kind)&&s.value.length>=6&&!insideAlias(s))
-        secrets.set(s.value,s.kind);
+      for(const s of initial)if(s.value.length>=6)secrets.set(s.value,s.kind);
       for(const entry of this.associations.values())if(secretKinds.has(entry.kind)&&options[entry.kind]&&entry.original.length>=6)
         secrets.set(entry.original,entry.kind);
       const values=[...secrets.keys()].sort((a,b)=>b.length-a.length);
+      const keyMask=values.length?configurationKeys(source):new Uint8Array(source.length);
+      const secretPatterns:RegExp[]=[];
       for(let i=0;i<values.length;i+=200){
         const re=new RegExp(values.slice(i,i+200).map(escapeRegex).join('|'),'gu');
+        secretPatterns.push(re);
         for(const m of source.matchAll(re)){
+          if(keyMask.subarray(m.index!,m.index!+m[0].length).includes(1))continue;
           if(candidates.length>=180_000)throw new Error('Zu viele Fundstellen. Bitte Text aufteilen.');
           candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind:secrets.get(m[0])!,priority:110});
         }
@@ -115,16 +133,7 @@ export class LocalAnonymizer{
           candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind,priority:39});
         }
       }
-      const sensitive=candidates.filter(s=>secretKinds.has(s.kind)&&!insideAlias(s))
-        .sort((a,b)=>a.start-b.start||b.end-a.end||b.priority-a.priority);
-      const merged:Span[]=[];
-      for(const s of sensitive){
-        const last=merged.at(-1);
-        if(last&&s.start<last.end){
-          if(s.end>last.end){last.end=s.end;last.value=source.slice(last.start,last.end);}
-          if(s.priority>last.priority){last.kind=s.kind;last.priority=s.priority;}
-        }else merged.push({...s});
-      }
+      const merged=mergeSecrets(candidates.filter(s=>secretKinds.has(s.kind)&&!insideAlias(s)));
       const occupied=new Uint8Array(source.length);
       const accepted:Span[]=[];
       for(const s of merged){occupied.fill(1,s.start,s.end);accepted.push(s);}
@@ -132,7 +141,16 @@ export class LocalAnonymizer{
       const ordinary=candidates.filter(s=>!secretKinds.has(s.kind)).sort((a,b)=>
         b.priority-a.priority||b.value.length-a.value.length||a.start-b.start);
       for(const s of ordinary){
-        if(occupied.subarray(s.start,s.end).includes(1))continue;
+        if(occupied.subarray(s.start,s.end).includes(1)){
+          // A configured literal may cover only a first name. Retain the
+          // literal's priority but also mask any complete residual name word.
+          if(s.kind==='name')for(const word of s.value.matchAll(/[^ 	]+/g)){
+            const start=s.start+word.index!,end=start+word[0].length;
+            if(occupied.subarray(start,end).includes(1))continue;
+            occupied.fill(1,start,end);accepted.push({...s,start,end,value:word[0]});
+          }
+          continue;
+        }
         occupied.fill(1,s.start,s.end);accepted.push(s);
       }
       accepted.sort((a,b)=>a.start-b.start);
@@ -150,7 +168,16 @@ export class LocalAnonymizer{
       }
       output+=source.slice(offset);
       if(output.length>MAX_OUTPUT)throw new Error('Ausgabe zu groß. Bitte Text aufteilen.');
+      // Verify detected, nontrivial secrets do not remain in the output.
+      // In an irreconcilable collision with a configuration key, return no
+      // output instead of corrupting the syntax or exposing the value.
+      for(const re of secretPatterns){re.lastIndex=0;if(re.test(output))
+        throw new Error('Ein erkannter Geheimwert ist noch enthalten (z. B. identischer Konfigurationsschlüssel). Keine Ausgabe erzeugt. Bitte Eingabe prüfen.');}
       for(const [alias,variants] of nextOccurrences)this.occurrences.set(alias,variants);
+      if(nextOccurrences.size){
+        this.batches.delete(output);this.batches.set(output,nextOccurrences);
+        if(this.batches.size>4)this.batches.delete(this.batches.keys().next().value!);
+      }
       this.stats=counts;
       return output;
     }catch(e){
@@ -164,6 +191,7 @@ export class LocalAnonymizer{
     const regex=this.aliasRegex();
     this.ambiguous=0;this.stats={};
     if(!regex)return source;
+    const batch=this.batches.get(source);
     const totals=new Map<string,number>(),used=new Map<string,number>();
     for(const m of source.matchAll(regex)){const key=m[0].toLowerCase();totals.set(key,(totals.get(key)??0)+1);}
     const result=source.replace(regex,value=>{
@@ -171,9 +199,9 @@ export class LocalAnonymizer{
       if(!entry)return value;
       this.stats[entry.kind]=(this.stats[entry.kind]??0)+1;
       const index=used.get(key)??0;used.set(key,index+1);
-      const variants=this.occurrences.get(key);
+      const variants=batch?.get(key)??this.occurrences.get(key);
       if(entry.variants.length>1){
-        this.ambiguous++;
+        if(!batch)this.ambiguous++;
         if(variants&&variants.length===totals.get(key))return variants[index]??entry.original;
       }
       return entry.original;

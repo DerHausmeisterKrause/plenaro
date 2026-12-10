@@ -71,8 +71,24 @@ const scalarKey=/(?<![\p{L}\p{N}_?&%.-])["']?([A-Za-z][A-Za-z0-9_.-]{0,100}(?:[ 
 const optionKey=/(?<![\w-])--?([A-Za-z][A-Za-z0-9_-]{0,100})(?:[ \t]+|=)/.source;
 const queryExtra=/^(?:key|sig|signature|auth|code|credential|credentials|samlresponse|assertion|jwt|ticket|clientid|userid|username|user|email|xamzsignature|xamzcredential|xamzsecuritytoken|xgoogsignature|xgoogcredential|sastoken)$/i;
 const queryName=(s:string)=>{try{return decodeURIComponent(s).replace(/[-_.]/g,'');}catch{return s.replace(/[-_.]/g,'');}};
-const userKey=/^(?:user(?:name|id)?|login(?:name)?|account(?:name)?|uid|binduser|dbuser|dbusername|databaseuser|principal|samaccountname)$/i;
+const userKey=/^(?:user(?:name|id)?|login(?:name)?|account(?:name)?|uid|binduser|dbuser|dbusername|databaseuser|principal|samaccountname|benutzer(?:name|id)?|konto(?:name)?)$/i;
 const hostKey=/^(?:hostname|host|server|computername|node(?:name)?|dbhost|databasehost|endpoint)$/i;
+// Keys and labels must not be changed by repeated-secret propagation.
+// Directly recognized value spans can still take priority inside nested
+// configs. This is only a guard against replacing a key's own spelling.
+export function configurationKeys(source:string):Uint8Array{
+  const mask=new Uint8Array(source.length);
+  for(const m of source.matchAll(new RegExp('(?='+scalarKey+scalar+')','gidu'))){
+    const range=m.indices?.[1];if(range)mask.fill(1,range[0],range[1]);
+  }
+  for(const m of source.matchAll(/<\/?([A-Za-z][\w.-]{0,100})(?=[\s>\/])/gdu)){
+    const range=m.indices![1]!;mask.fill(1,range[0],range[1]);
+  }
+  for(const m of source.matchAll(/[?&]([^=&#\s"'<>]{1,160})=/gdu)){
+    const range=m.indices![1]!;mask.fill(1,range[0],range[1]);
+  }
+  return mask;
+}
 export function detect(source:string,terms:string[],options:Record<Kind,boolean>):Span[]{
   const result:Span[]=[];
   const push=(start:number,value:string,kind:Kind,priority=50)=>{
@@ -92,10 +108,15 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     if(value&&start!==undefined)push(start,value,kind,priority);
   };
   function cookies(header:string,offset:number,setCookie:boolean){
+    let pairs=0;
     for(const c of header.matchAll(/(?:^|;[ \t]*)([^=;\s]+)[ \t]*=[ \t]*(?:"([^"\r\n]*)"|([^;\r\n]*))/gd)){
+      pairs++;
       if(setCookie&&/^(?:path|domain|expires|max-age|samesite|priority)$/i.test(c[1]))continue;
       const g=c[2]!==undefined?2:3,v=c[g].trimEnd();
       if(v)push(offset+c.indices![g]![0],v,'cookie',135);
+    }
+    if(!pairs&&header.trim()){
+      const value=header.trim();push(offset+header.indexOf(value),value,'cookie',135);
     }
   }
   const emitScalar=(m:RegExpMatchArray,kind:Kind)=>{
@@ -134,7 +155,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   for(const m of source.matchAll(/^[ \t]*([A-Za-z][\w.-]{0,100})[ \t]*:[ \t]*([^"'|>{\[\s][^\r\n]*?)[ \t]*(?:[ \t]+#[^\r\n]*)?\r?$/gmdu)){
     const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie')emit(m,2,kind,126);
   }
-  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;"'\r\n]*)(?=;|$)/gimdu)){
+  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;"'\r\n]*)(?=;|["']|$)/gimdu)){
     // A standalone log/ENV line is not a connection string. Only fields
     // adjacent to a semicolon qualify for the unquoted multiword rule.
     if(!m[0].startsWith(';')&&source[m.index!+m[0].length]!==';')continue;
@@ -202,7 +223,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     const key=queryName(m[1]),kind=keyKind(key);
     if(kind)emit(m,2,kind,145);else if(queryExtra.test(key))emit(m,2,'query',145);
   }
-  const ipv4Re=/(?<![\p{L}\p{N}.])(?:\d{1,3}\.){3}\d{1,3}(?![\p{L}\p{N}.])/gdu;
+  const ipv4Re=/(?<![\p{L}\p{N}.])(?:\d{1,3}\.){3}\d{1,3}(?![\p{L}\p{N}]|\.\d)/gdu;
   const ipv6Re=/(?<![\p{L}\p{N}:])(?:[0-9a-f]{0,4}:){2,}[0-9a-f:.]*(?:%[\p{L}\p{N}_-]+)?(?![\p{L}\p{N}:])/gidu;
   const ip=(value:string,start:number,kind:'ipv4'|'ipv6')=>{
     const v=kind==='ipv6'?value.replace(/\.+$/,''):value;
@@ -229,6 +250,14 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     emit(m,1,'hostname',92);emit(m,2,'username',92);
   }
   scan(/(?:\/(?:home|Users|var\/home)\/|[A-Za-z]:\\(?:Users|Documents and Settings)\\)([^\\\/\s<>"|?*]+)/gidu,'username',1,92);
+  scan(/[A-Za-z]:\\(?:Users|Documents and Settings)\\([^\\\/<>"|?*\r\n]{1,160})(?=\\)/gidu,'username',1,93);
+  scan(/"(?:\/(?:home|Users|var\/home)\/)([^\/"\r\n]{1,160})(?=\/)/gidu,'username',1,93);
+  for(const m of source.matchAll(/"\\\\([^\\\/\s<>"|?*]+)\\([^"\r\n<>\|?*]+)"/gdu)){
+    const host=m[1];if(!valid4(host)&&!host.includes('.'))emit(m,1,'hostname',95);
+    for(const seg of m[2].matchAll(/[^\\]+/g)){
+      const value=seg[0];if(value.trim())push(m.indices![2]![0]+seg.index!,value,'path',95);
+    }
+  }
   for(const m of source.matchAll(/(?<![\w])(?:CN|OU|DC|O|C|UID|L|ST)=(?:\\.|[^,;\r\n<>])+?(?:,[ \t]*(?:CN|OU|DC|O|C|UID|L|ST)=(?:\\.|[^,;\r\n<>])+)+/gidu)){
     for(const part of m[0].matchAll(/(?:^|,[ \t]*)(?:CN|OU|DC|O|C|UID|L|ST)=((?:\\.|[^,])+)/gidu)){
       const value=part[1].trimEnd().replace(/["']$/,'');
@@ -264,6 +293,9 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   scan(/\b(?:BIC|SWIFT(?:[- ]?Code)?)[ \t:=]*([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)(?![A-Z0-9])/gidu,'bic',1,95);
   scan(/(?<![\p{L}\p{N}])[\p{L}][\p{L}\p{M}.'’ -]{1,70}(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|chaussee)[ \t]+\d{1,5}[a-z]?(?:[ \t]*\/[ \t]*\d{1,4})?(?![\p{L}\p{N}])/gidu,'address',0,78);
   scan(/(?:^|[,;\n])[ \t]*(\d{5}[ \t]+[\p{Lu}][\p{L}\p{M}-]*(?:[ \t]+(?:am|im|an|der|bei|Bad|Sankt|St\.)[ \t]+[\p{L}\p{M}-]+)?)(?![\p{L}\p{N}])/gmdu,'address',1,78);
+  scan(/(?:^|[ \t])(?:Anschrift|Postanschrift|Adresse|Postal[ \t]+address|Address)[ \t]*:[ \t]*([^\r\n;]{5,200})/gimdu,'address',1,80,v=>/\d/.test(v)&&/\p{L}/u.test(v));
+  scan(/(?<![\p{L}\p{N}])\d{1,6}[ \t]+[\p{L}][\p{L}\p{M}.'’ -]{1,65}(?:Street|St\.|Road|Rd\.|Avenue|Ave\.|Boulevard|Lane|Drive|Court|Way)(?![\p{L}\p{N}])/gidu,'address',0,78);
+  scan(/\b(?:extension|ext\.?|Durchwahl)[ \t.:=]+(\d{1,6})(?!\d)/gidu,'phone',1,76);
   if(options.term){
     const literals=[...new Set(terms.map(x=>x.trim()).filter(Boolean))].sort((a,b)=>b.length-a.length);
     if(literals.length>402||literals.some(x=>x.length>160))throw new Error('Zu viele oder zu lange Begriffe.');
