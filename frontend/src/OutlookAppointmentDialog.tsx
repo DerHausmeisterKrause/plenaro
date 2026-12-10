@@ -53,7 +53,7 @@ export function OutlookAppointmentDialog({day,hour,minute,onClose,onCreated}:{
   function changeStart(value:string){
     setStart(value);
     if(!value)return;
-    if(allDay){if(!end||end.slice(0,10)<value)setEnd(value+'T00:00');return;}
+    if(allDay){if(!end||end.slice(0,10)<value.slice(0,10))setEnd(value);return;}
     const previous=new Date(start),previousEnd=new Date(end),next=new Date(value);
     const duration=previousEnd.getTime()-previous.getTime();
     if(Number.isFinite(next.getTime()))
@@ -92,8 +92,8 @@ export function OutlookAppointmentDialog({day,hour,minute,onClose,onCreated}:{
         <p className="um-hint">Mit „Einladung senden“ verschickt Outlook die Besprechung an die eingegebenen Adressen.</p>
         <label className="outlook-check"><input type="checkbox" checked={allDay} onChange={e=>setAllDay(e.target.checked)}/> Ganztägig</label>
         <div className="outlook-appointment-row">
-          <label>Beginn<input type={allDay?'date':'datetime-local'} value={allDay?start.slice(0,10):start} onChange={e=>changeStart(allDay?e.target.value+'T00:00':e.target.value)} required/></label>
-          <label>Ende<input type={allDay?'date':'datetime-local'} value={allDay?end.slice(0,10):end} onChange={e=>setEnd(allDay?e.target.value+'T00:00':e.target.value)} required/></label>
+          <label>Beginn<input type={allDay?'date':'datetime-local'} value={allDay?start.slice(0,10):start} onChange={e=>changeStart(allDay&&e.target.value?e.target.value+'T00:00':e.target.value)} required/></label>
+          <label>Ende<input type={allDay?'date':'datetime-local'} value={allDay?end.slice(0,10):end} onChange={e=>setEnd(allDay&&e.target.value?e.target.value+'T00:00':e.target.value)} required/></label>
         </div>
         <label>Ort<input value={location} onChange={e=>setLocation(e.target.value)} maxLength={250} placeholder="Besprechungsraum oder Ort"/></label>
         <label className="outlook-check"><input type="checkbox" checked={teams} onChange={e=>setTeams(e.target.checked)}/> Teams-Besprechung (wenn im Microsoft-Konto verfügbar)</label>

@@ -553,6 +553,7 @@ Assert(FavoriteProxy.IsTrustedStartOrigin(requestContext.Request,favoriteConfig)
 Assert(Plenaro.Api.Identity.TrustedPortalOrigins.FrameAncestors(favoriteConfig)==
     "https://portal.example.org https://portal-vpn.example.org",
     "only approved portal origins are frame ancestors; proxy hosts excluded");
+favoriteConfig["PLENARO_ADDITIONAL_PUBLIC_ORIGINS"]="";
 requestContext.Request.Headers["Origin"]="https://untrusted.example.org";
 Assert(!FavoriteProxy.IsTrustedStartOrigin(requestContext.Request,favoriteConfig),
     "favorite start blocks cross-origin POST");
