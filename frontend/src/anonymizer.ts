@@ -2,7 +2,7 @@
 import {defaultOptions,detect,escapeRegex,normalize,secretKinds,type Kind,type Options,type Span} from './anonymizerRules';
 export {categoryLabels,defaultOptions,secretKinds,type Kind,type Options} from './anonymizerRules';
 export const MAX_TEXT=500_000;
-const MAX_OUTPUT=3_000_000;
+export const MAX_OUTPUT=3_000_000;
 export type Association={original:string;alias:string;kind:Kind;variants:string[]};
 export type Counts=Partial<Record<Kind,number>>;
 const randomId=()=>{const bytes=new Uint8Array(8);crypto.getRandomValues(bytes);return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('');};
@@ -53,7 +53,7 @@ export class LocalAnonymizer{
       }else{
         const prefix:Partial<Record<Kind,string>>={name:'Person',term:'Begriff',hostname:'Host',username:'User',
           phone:'Telefon',ldap:'DN',path:'Pfad',ticket:'Ticket',personnel:'Personal',customer:'Kunde',contract:'Vertrag',iban:'IBAN',bic:'BIC',address:'Adresse'};
-        alias=(prefix[kind]??'Redacted')+'-'+this.nonce+'-'+i;
+        alias=(prefix[kind]??'X')+'-'+this.nonce+'-'+i;
       }
     }while(sourceLower.includes(alias.toLowerCase())||this.aliases.has(alias.toLowerCase()));
     const entry={original,alias,kind,variants:[original]};
@@ -98,6 +98,20 @@ export class LocalAnonymizer{
         }
       }
       // Merge crossing secret spans rather than leak a discarded match's tail.
+      const learned=new Map<string,Kind>();
+      for(const s of candidates)if(['name','hostname','username'].includes(s.kind)&&s.value.length>=3)
+        learned.set(s.value.toLowerCase(),s.kind);
+      for(const entry of this.associations.values())if(options[entry.kind]&&['name','hostname','username'].includes(entry.kind)&&entry.original.length>=3)
+        learned.set(entry.original.toLowerCase(),entry.kind);
+      const learnedValues=[...learned.keys()].sort((a,b)=>b.length-a.length);
+      for(let i=0;i<learnedValues.length;i+=200){
+        const re=new RegExp('(?<![\\p{L}\\p{N}_-])(?:'+learnedValues.slice(i,i+200).map(escapeRegex).join('|')+')(?![\\p{L}\\p{N}_-])','giu');
+        for(const m of source.matchAll(re)){
+          const kind=learned.get(m[0].toLowerCase());if(!kind)continue;
+          if(candidates.length>=180_000)throw new Error('Zu viele Fundstellen. Bitte Text aufteilen.');
+          candidates.push({start:m.index!,end:m.index!+m[0].length,value:m[0],kind,priority:39});
+        }
+      }
       const sensitive=candidates.filter(s=>secretKinds.has(s.kind)&&existing.get(s.start)!==s.end)
         .sort((a,b)=>a.start-b.start||b.end-a.end||b.priority-a.priority);
       const merged:Span[]=[];

@@ -54,6 +54,7 @@ const titlePart="[\\p{Lu}][\\p{Ll}\\p{M}]{1,40}(?:[-’'][\\p{Lu}][\\p{Ll}\\p{M}
 const fileSuffix=new Set('log txt json yaml yml xml ini conf cfg sh ps1 py js ts tsx css html htm php pl exe dll so deb rpm tar gz zip pdf doc docx xlsx csv db sqlite sqlite3 cer crt pem key pfx p12 md bak service socket localtime'.split(' '));
 function keyKind(raw:string):Kind|null{
   const k=raw.toLowerCase().replace(/[-_. ]/g,'');
+  if(/(?:privatekey|sshprivatekey|tlsprivatekey)$/.test(k))return 'privateKey';
   if(/(?:password|passwd|pwd|passphrase)$/.test(k))return 'password';
   if(/(?:apikey|accesskey|subscriptionkey|privatekeyid)$/.test(k))return 'apiKey';
   if(/(?:sessionid|sessionkey|sessiontoken|sid)$/.test(k))return 'session';
@@ -107,7 +108,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
       if(auth){push(offset+auth[0].length,v.slice(auth[0].length),kind,120);return;}
       if(/^(?:Bearer|Basic|Digest|Negotiate|NTLM|Token|ApiKey)$/i.test(v))return;
     }
-    if(!/^[|>][+-]?\d?$/.test(v))push(offset,v,kind,120);
+    if(!/^[|>][+-]?\d?$/.test(v)&&!(kind==='privateKey'&&v.includes('-----BEGIN ')))push(offset,v,kind,120);
   };
   for(const re of [new RegExp(scalarKey+scalar,'gidu'),new RegExp(optionKey+scalar,'gidu')]){
     for(const m of source.matchAll(re)){
@@ -123,10 +124,10 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     }
   }
   // Unquoted YAML values with spaces, and ADO/ODBC connection-string values.
-  for(const m of source.matchAll(/^[ \t]*([A-Za-z][\w.-]{0,100})[ \t]*:[ \t]*([^"'|>{\[\r\n][^\r\n]*?)[ \t]*(?:[ \t]+#[^\r\n]*)?\r?$/gmdu)){
+  for(const m of source.matchAll(/^[ \t]*([A-Za-z][\w.-]{0,100})[ \t]*:[ \t]*([^"'|>{\[\s][^\r\n]*?)[ \t]*(?:[ \t]+#[^\r\n]*)?\r?$/gmdu)){
     const kind=keyKind(m[1]);if(kind&&kind!=='authorization'&&kind!=='cookie')emit(m,2,kind,126);
   }
-  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\r\n][^;\r\n]*)(?=;)/gimdu)){
+  for(const m of source.matchAll(/(?:^|;)[ \t]*([A-Za-z][\w.-]*(?: [A-Za-z]+)?)[ \t]*=[ \t]*([^"'{;\s][^;\r\n]*)(?=;)/gimdu)){
     const kind=keyKind(m[1]),value=m[2].trimEnd();
     if(kind&&kind!=='cookie'&&kind!=='authorization')push(m.indices![2]![0],value,kind,126);
     else if(userKey.test(m[1].replace(/ /g,'')))push(m.indices![2]![0],value,'username',72);
@@ -154,14 +155,16 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   for(const m of source.matchAll(/(?:^|[\s\[])((?:Proxy-)?Authorization)[ \t]*:[ \t]*(?:(Bearer|Basic|Digest|Negotiate|NTLM|Token|ApiKey)[ \t]+)?([^\r\n]+)/gimdu)){
     const v=m[3].trimEnd();if(v)push(m.indices![3]![0],v,'authorization',132);
   }
-  scan(/(?<![\p{L}\p{N}_-])(?:Bearer|Basic)[ \t]+([A-Za-z0-9._~+\/=-]{4,})(?![\p{L}\p{N}_-])/gidu,'authorization',1,122);
+  scan(/(?<![\p{L}\p{N}_-])Bearer[ \t]+([A-Za-z0-9._~+\/=-]{4,})(?![\p{L}\p{N}_-])/gidu,'authorization',1,122);
+  scan(/(?<![\p{L}\p{N}_-])Basic[ \t]+([A-Za-z0-9+\/]{8,}={0,2})(?![\p{L}\p{N}_-])/gidu,'authorization',1,122);
+  scan(/\b(?:snmp-server[ \t]+community|rocommunity6?|rwcommunity6?)[ \t]+([^ \t\r\n;]+)\b/gidu,'community',1,125);
   scan(/(?<![\w.-])(eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,})(?![\w.-])/gdu,'token',1,121);
   for(const m of source.matchAll(/(?:^|[\s\[])(Set-Cookie|Cookie)[ \t]*:[ \t]*([^\r\n]+)/gimdu))
     cookies(m[2],m.indices![2]![0],/^set-cookie$/i.test(m[1]));
   let pem=false;
   for(const m of source.matchAll(/[^\r\n]*(?:\r\n|\n|\r|$)/g)){
     const line=m[0].replace(/[\r\n]+$/,'');
-    if(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(line)){pem=true;continue;}
+    if(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(line)){pem=!/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(line)&&!line.includes('\\n');continue;}
     if(pem&&/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(line)){pem=false;continue;}
     if(pem&&line.trim()){
       const indent=/^[ \t]*/.exec(line)![0].length;
@@ -169,11 +172,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
     }
   }
   // Escaped PEM in JSON and ENV values: keep the original literal newline escapes.
-  for(const m of source.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(\\n|\\r\\n)(.*?)\1-----END [A-Z0-9 ]*PRIVATE KEY-----/gd)){
-    for(const line of m[2].split(m[1])){
-      // Offset computed from a running cursor so repeated lines are safe.
-      if(!line)continue;
-    }
+  for(const m of source.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(\\n|\\r\\n)(.*?)(?:\1-----END [A-Z0-9 ]*PRIVATE KEY-----|(?=["'\r\n]|$))/gd)){
     let off=m.indices![2]![0];
     for(const line of m[2].split(m[1])){if(line)push(off,line,'privateKey',150);off+=line.length+m[1].length;}
   }
@@ -200,7 +199,7 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   for(const m of source.matchAll(ipv4Re))ip(m[0],m.index!,'ipv4');
   scan(/(?<![\p{L}\p{N}:.-])(?:[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})(?![\p{L}\p{N}:.-])/gidu,'mac',0,96);
   scan(/(?:\b(?:mac(?:[-_ ]?address|[-_ ]?adresse)?|hwaddr|ether|bssid|eui[-_ ]?48)\b[ \t:=]*)([0-9a-f]{12})(?![0-9a-f])/gidu,'mac',1,96);
-  for(const m of source.matchAll(/(?<!\\)\\\\([^\\\/\s<>"|?*]+)\\([^\r\n<>"|?*]+)/gdu)){
+  for(const m of source.matchAll(/(?<!\\)\\\\([^\\\/\s<>"|?*]+)\\([^ \t\r\n<>"|?*]+)/gdu)){
     const host=m[1],off=m.indices![1]![0];
     if(!valid4(host)&&!host.includes('.'))push(off,host,'hostname',94);
     const rest=m[2],start=m.indices![2]![0];
@@ -209,7 +208,9 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
       if(value)push(start+seg.index!,value,'path',94);
     }
   }
-  scan(/(?<![\p{L}\p{N}\\/:])([\p{L}\p{N}_.-]+\\[\p{L}\p{N}_.@$-]+)(?![\\/\p{L}\p{N}_.@$-])/gdu,'username',1,92);
+  for(const m of source.matchAll(/(?<![\p{L}\p{N}\\/:])([\p{L}\p{N}_.-]+)\\([\p{L}\p{N}_.@$-]+)(?![\\/\p{L}\p{N}_.@$-])/gdu)){
+    emit(m,1,'hostname',92);emit(m,2,'username',92);
+  }
   scan(/(?:\/(?:home|Users|var\/home)\/|[A-Za-z]:\\(?:Users|Documents and Settings)\\)([^\\\/\s<>"|?*]+)/gidu,'username',1,92);
   for(const m of source.matchAll(/(?<![\w])(?:CN|OU|DC|O|C|UID|L|ST)=(?:\\.|[^,;\r\n<>])+?(?:,[ \t]*(?:CN|OU|DC|O|C|UID|L|ST)=(?:\\.|[^,;\r\n<>])+)+/gidu)){
     for(const part of m[0].matchAll(/(?:^|,[ \t]*)(?:CN|OU|DC|O|C|UID|L|ST)=((?:\\.|[^,])+)/gidu)){
@@ -255,7 +256,8 @@ export function detect(source:string,terms:string[],options:Record<Kind,boolean>
   if(options.name){
     scan(new RegExp('(?:\\b(?:Herrn?|Frau|Dr\\.|Prof\\.|Mr\\.|Ms\\.|Mrs\\.)[ \\t]+)('+namePart+'(?:[ \\t]+'+namePart+')?)(?![\\p{L}\\p{N}_])','gidu'),'name',1,45,plausible);
     scan(new RegExp('(?:\\b(?:Name|Kontaktperson|Ansprechpartner|Mitarbeiter|Benutzer|Kunde|Bearbeiter|Autor|Owner)[ \\t]*[:=]?[ \\t]+)('+namePart+'[ \\t]+'+namePart+')(?![\\p{L}\\p{N}_])','gidu'),'name',1,43,plausible);
-    scan(new RegExp('(?<![\\p{L}\\p{N}_])('+titlePart+'[ \\t]+'+titlePart+')(?![\\p{L}\\p{N}_])','gdu'),'name',1,40,v=>plausible(v)&&firstNames.has(fold(v.split(/[ \t]+/)[0].split('-')[0])));
+    scan(new RegExp('(?<![\\p{L}\\p{N}_])(?=('+titlePart+'[ \\t]+'+titlePart+')(?![\\p{L}\\p{N}_]))','gdu'),'name',1,40,v=>plausible(v)&&firstNames.has(fold(v.split(/[ \t]+/)[0].split('-')[0])));
+    scan(/(?<![\p{L}\p{N}_])(?=([\p{Lu}]{2,40}[ \t]+[\p{Lu}][\p{Lu}\p{M}-]{1,40})(?![\p{L}\p{N}_]))/gdu,'name',1,40,v=>plausible(v)&&firstNames.has(fold(v.split(/[ \t]+/)[0])));
   }
   return result;
 }
