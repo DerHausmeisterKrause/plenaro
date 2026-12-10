@@ -391,6 +391,11 @@ builder.Services.AddRateLimiter(options =>
             _=>new FixedWindowRateLimiterOptions{
                 PermitLimit=10,Window=TimeSpan.FromMinutes(5),QueueLimit=0,AutoReplenishment=true
             }));
+    options.AddPolicy("graph-event-create",context=>RateLimitPartition.GetFixedWindowLimiter(
+        AuthenticatedRateLimitKey.For(context),
+        _=>new FixedWindowRateLimiterOptions{
+            PermitLimit=10,Window=TimeSpan.FromMinutes(5),QueueLimit=0,AutoReplenishment=true
+        }));
     options.AddPolicy("classic-convert",context=>RateLimitPartition.GetFixedWindowLimiter(
         AuthenticatedRateLimitKey.For(context),
         _=>new FixedWindowRateLimiterOptions{

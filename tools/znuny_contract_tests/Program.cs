@@ -2272,6 +2272,30 @@ Assert(ZnunyTicketNotifications.ArticleKind(noteArticle,77,false)=="note" &&
     ZnunyTicketNotifications.ArticleKind(noteArticle with{SenderType="customer",Channel="Email",CreatorAgentId=77},77,true)=="customer",
     "only customer messages and other-agent notes, not outgoing replies, own notes, booking/close/system articles");
     
+// Real Graph event payload without issuing any network write.
+var appointment=new Plenaro.Api.Graph.OutlookAppointment.Draft(Guid.NewGuid(),"Besprechung",
+    "2026-12-10T08:30:00.000Z","2026-12-10T09:00:00.000Z",false,"Raum A","Agenda",
+    "busy",15,["a@example.org"],["A@example.org","b@example.org"],true);
+var appointmentJson=JsonSerializer.SerializeToElement(Plenaro.Api.Graph.OutlookAppointment.BuildPayload(appointment));
+Assert(appointmentJson.GetProperty("attendees").GetArrayLength()==2 &&
+    appointmentJson.GetProperty("attendees")[1].GetProperty("type").GetString()=="optional" &&
+    appointmentJson.GetProperty("start").GetProperty("timeZone").GetString()=="UTC" &&
+    appointmentJson.GetProperty("transactionId").GetString()==appointment.TransactionId.ToString("D") &&
+    appointmentJson.GetProperty("onlineMeetingProvider").GetString()=="teamsForBusiness",
+    "Outlook meeting uses original attendee roles, unique addresses, UTC and stable transaction ID");
+var dayJson=JsonSerializer.SerializeToElement(Plenaro.Api.Graph.OutlookAppointment.BuildPayload(
+    appointment with{Start="2026-12-10",End="2026-12-11",IsAllDay=true,TeamsMeeting=false,ReminderMinutes=null}));
+Assert(dayJson.GetProperty("end").GetProperty("dateTime").GetString()=="2026-12-11T00:00:00" &&
+    dayJson.GetProperty("start").GetProperty("timeZone").GetString()=="W. Europe Standard Time" &&
+    !dayJson.GetProperty("isReminderOn").GetBoolean() &&
+    !dayJson.TryGetProperty("onlineMeetingProvider",out _),
+    "all-day meeting uses exclusive next local midnight, optional reminders, no unwanted Teams link");
+foreach(var invalid in new[]{appointment with{End=appointment.Start},
+    appointment with{RequiredAttendees=["not an email"]},appointment with{TransactionId=Guid.Empty}}){
+    bool rejected=false;
+    try{_ = Plenaro.Api.Graph.OutlookAppointment.BuildPayload(invalid);}catch(ArgumentException){rejected=true;}
+    Assert(rejected,"invalid appointment rejected before Graph call");
+}
 // The WPF read-state watermark checks chronology before numeric article IDs.
 var stamp=new DateTime(2026,11,24,8,0,0,DateTimeKind.Utc);
 Assert(ZnunyArticleReadTracker.IsReliablyAfter(stamp.AddMinutes(1),"100",stamp,"101"),

@@ -312,6 +312,9 @@ beforeEach(() => {
         enabled: outlookEnabled, linked: outlookEnabled, vaultReady: true, connected: outlookEnabled,
       }),
     };
+    if(path==='/api/v1/graph/calendar/events'&&options?.method==='POST')return {
+      ok:true,status:200,json:async()=>({id:'created-outlook-event'}),
+    };
     if (path.startsWith('/api/v1/graph/calendar?')) return {
       ok: true, status: 200,
       json: async () => ({ events: outlookFixture, hasMore: false }),
@@ -977,6 +980,30 @@ describe('Plenaro web shell', () => {
       .toBeLessThan(requests.indexOf('/api/v1/day-markers/'+day));
     expect(requests.indexOf('/api/v1/day-markers/'+day))
       .toBeLessThan(requests.indexOf('/api/v1/br-requests/'+day+'/send'));
+  });
+
+  it('erstellt Outlook-Termine mit Teilnehmern direkt im leeren Wochenzeitfenster',async()=>{
+    outlookEnabled=true;
+    renderAt('/week');
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Neuer Termin'})).toHaveProperty('disabled',false));
+    expect(screen.queryByText(/Zeitfeld/)).toBeNull();
+    const slot=screen.getAllByRole('button',{name:/09:30 Termin erstellen/})[0];
+    fireEvent.click(slot);
+    const dialog=await screen.findByRole('dialog',{name:'Neuer Outlook-Termin'});
+    expect((within(dialog).getByLabelText('Beginn') as HTMLInputElement).value.endsWith('T09:30')).toBe(true);
+    expect((within(dialog).getByLabelText('Ende') as HTMLInputElement).value.endsWith('T10:00')).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Betreff'),{target:{value:'Teamrunde'}});
+    fireEvent.change(within(dialog).getByLabelText('Erforderliche Teilnehmer'),{target:{value:'a@example.org; b@example.org'}});
+    fireEvent.change(within(dialog).getByLabelText('Optionale Teilnehmer'),{target:{value:'c@example.org'}});
+    expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url)==='/api/v1/graph/calendar/events')).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button',{name:'Einladung senden'}));
+    await waitFor(()=>expect(vi.mocked(fetch).mock.calls.some(([url,opts])=>{
+      if(String(url)!=='/api/v1/graph/calendar/events')return false;
+      const body=JSON.parse(String((opts as RequestInit).body));
+      return body.subject==='Teamrunde'&&body.requiredAttendees.join(',')==='a@example.org,b@example.org'&&
+        body.optionalAttendees[0]==='c@example.org'&&!!body.transactionId;
+    })).toBe(true));
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Neuer Outlook-Termin'})).toBeNull());
   });
 
   it('erhält die Scrollposition der Wochenplanung beim Aktualisieren',async()=>{

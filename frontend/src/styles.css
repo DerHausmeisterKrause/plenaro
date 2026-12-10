@@ -673,11 +673,29 @@ h1,h2,h3,p { margin-top: 0; }
    selection and draggable segments remain independent focusable controls. */
 .classic-calendar-slot { position: relative; }
 .classic-calendar-slot-select {
-  display: block; border: 0; background: transparent; padding: 2px 3px;
-  font-size: 9px; color: var(--muted); text-align: left; align-self: stretch;
-  min-height: 18px;
+  position:absolute; left:0; right:0; width:100%; height:50%; padding:0;
+  background:transparent; border:0; border-radius:0; z-index:0;
 }
-.classic-calendar-slot-select:hover, .classic-calendar-slot-select:focus-visible { color: var(--blue); }
+.classic-calendar-slot-select.slot-half-0 {top:0;}
+.classic-calendar-slot-select.slot-half-30 {bottom:0;border-top:1px dashed var(--border);}
+.classic-calendar-slot-select:hover,.classic-calendar-slot-select:focus-visible {background:var(--blue-pale);outline-offset:-2px;}
+.classic-calendar-slot .classic-calendar-event {position:relative;z-index:1;align-self:stretch;}
+.classic-calendar-slot .classic-drop-indicator {position:relative;z-index:2;}
+.classic-calendar-slot.selected {background:var(--surface);}
+.classic-calendar-slot:hover {background:var(--surface);}
+.outlook-appointment-dialog {width:min(680px,calc(100vw - 24px));max-height:90vh;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 12px 64px #0005;}
+.outlook-appointment-dialog::backdrop {background:#0b152a99;}
+.outlook-appointment-dialog form {display:grid;gap:14px;padding:22px;}
+.outlook-appointment-dialog header,.outlook-appointment-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.outlook-appointment-dialog h2 {display:flex;align-items:center;gap:8px;font-size:19px;margin:0;}
+.outlook-appointment-dialog footer {justify-content:flex-end;}
+.outlook-appointment-dialog fieldset {border:0;padding:0;margin:0;display:grid;gap:12px;min-width:0;}
+.outlook-appointment-dialog label {display:grid;gap:5px;font-size:12px;font-weight:650;}
+.outlook-appointment-dialog input:not([type=checkbox]),.outlook-appointment-dialog select,.outlook-appointment-dialog textarea {font:inherit;width:100%;min-width:0;padding:9px 10px;border:1px solid var(--border);background:var(--surface-soft);color:var(--text);border-radius:7px;}
+.outlook-appointment-dialog .outlook-check {display:flex;align-items:center;gap:8px;}
+.outlook-appointment-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.outlook-appointment-dialog p {margin:0;}
+@media(max-width:520px){.outlook-appointment-row{grid-template-columns:1fr;}.outlook-appointment-dialog form{padding:14px;}}
 .classic-calendar-slot.drop-target { outline: 2px dashed var(--blue); outline-offset: -3px; background: var(--blue-pale); }
 .classic-draggable-segment {
   width: 100%; display: flex !important; align-items: flex-start; gap: 4px;
