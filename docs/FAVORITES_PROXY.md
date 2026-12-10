@@ -311,14 +311,14 @@ Ein Template kann einen Hostnamen konstruieren, erstellt aber weder
 DNS-Einträge noch TLS-Zertifikate.
 
 **Jetzt standardmäßig:** Wenn `PLENARO_FAVORITES_PATH_ORIGIN`
-(z. B. `https://apps-plenaro.intern.test.org`) gesetzt ist,
+(z. B. `https://apps-plenaro.example.org`) gesetzt ist,
 bleiben persönliche Favoriten selbst bei konfigurierter Hostvorlage unter
-`https://apps-plenaro.intern.test.org/site-<UUID>/`. Die
+`https://apps-plenaro.example.org/site-<UUID>/`. Die
 Backend-Session-/Cookie-Prüfungen und Sicherheitsregeln bleiben erhalten.
 
 **Nur für tatsächlich eingerichtete dedizierte Personal-Hosts:**
 ```dotenv
-PLENARO_FAVORITES_PATH_ORIGIN=https://apps-plenaro.intern.test.org
+PLENARO_FAVORITES_PATH_ORIGIN=https://apps-plenaro.example.org
 PLENARO_FAVORITES_HOST_TEMPLATE={slug}-plenaro.intern.test.org
 PLENARO_FAVORITES_PERSONAL_DEDICATED=true
 ```
@@ -331,8 +331,8 @@ Ein DNS-Eintrag `*.intern.test.org` kann einstellige Subdomains
 wie `site-<UUID>-plenaro.intern.test.org` abdecken;
 `*.plenaro.intern.test.org` dagegen **nicht**.
 Alternativ für ein engeres Wildcard-DNS
-`*.apps-plenaro.intern.test.org` samt passendem Zertifikat und
-`PLENARO_FAVORITES_BASE_DOMAIN=apps-plenaro.intern.test.org`
+`*.apps-plenaro.example.org` samt passendem Zertifikat und
+`PLENARO_FAVORITES_BASE_DOMAIN=apps-plenaro.example.org`
 verwenden – dann die Hostvorlage weglassen.
 
 Ein bloßer NGINX-`server_name` oder ein wildcardfähiges Zertifikat

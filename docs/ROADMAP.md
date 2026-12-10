@@ -1,3 +1,13 @@
+## 10.12.2026 – Phase 7/7: Zentral verwaltete Anonymisierungsrichtlinie
+
+- [x] Vorhandene Browser-Engine erweitert; keine zweite Funktion. 31 Kategorien zentral persistiert in system_settings, nur Admin/CSRF-Schreibzugriff; bestehende Begriffe übernommen. Keine individuellen Ausnahmen mehr. Vor Verarbeitung und Kopieren frisch laden, zusätzlich alle 30 Sekunden/Fokus. Bei Änderung alte Ausgaben und Zuordnungen verwerfen.
+- [x] Begriffsgruppen mit Varianten, optionale Akzentnormalisierung, vollständige Hostnamen, kontextgelernte dotted usernames, Incident/Request/Change-Nummern, HTTP-Fehler nicht als Anschrift; CIDR-Ausrichtung und gemeinsame zufällige Präfix-Permutation bei Netzen. Einzel-IP-Modus bleibt bei Vorgängen ohne CIDR erhalten.
+- [x] Geheimnisse standardmäßig ohne Rückzuordnung, gleiche Werte innerhalb eines Laufs konsistent; Admin kann explizit reversible Secrets aktivieren. Nachprüfung auf erkannte Restwerte; keine Rohdaten-API.
+- [x] UI-, Engine- und Admin/User-CSRF-Smoke-Tests ergänzt. Repository-Sicherheitsprüfung auf wörtliche URL-/E-Mail-Hosts erweitert (reservierte Beispiele und öffentliche Integrationsendpunkte).
+- [ ] CI und produktive Abnahme. Browser-Richtlinie ist keine DLP-Grenze gegen absichtliche Manipulation, manuelles Kopieren oder andere Anwendungen; unbekannte Daten können unerkannt bleiben. Netzwerktopologie kann vertraulich sein; Ersatz-IP bei CIDR nicht garantiert reserviert. Keine Garantie exakter Originalschreibweise nach KI-Umsortierung.
+
+---
+
 ## 10.12.2026 – Phase 7/7: Anonymisierung erweitert
 
 - [x] Vorhandenen LocalAnonymizer und alte WPF ProtectedValue-Logik geprüft; keine parallele Engine.

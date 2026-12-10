@@ -126,3 +126,13 @@ aus früheren Git-Commits, Pull-Request-Diffs, CI-Logs, Forks oder Klonen.
 Bei bereits veröffentlichten Daten Repository-Zugriff sofort einschränken
 und die komplette Historie sowie GitHub-Caches mit einem abgestimmten
 Bereinigungsverfahren entfernen.
+
+
+## Zentral verwaltete Anonymisierungsrichtlinie (Phase 7)
+
+- Persistente, vollständige Richtlinie über `GET/PUT /api/v1/settings/anonymizer/policy`. Lesen nur angemeldet; Schreiben benötigt aktuelle Adminrolle und CSRF. Die alte `/terms`-Route liefert 410, damit alte Clients neu laden. Vorhandene Begriffe werden aus `anonymizer.terms` übernommen, bis eine Richtlinie gespeichert ist.
+- Kategorien und Varianten nur in der Administration. Pro Zeile eine Begriffsgruppe, Varianten mit `|` trennen, literales Pipe-Zeichen als `\|` und Backslash als `\\` schreiben. Akzentnormalisierung optional; mehrdeutige Gruppen werden abgewiesen. Keine Zugangsdaten in der global lesbaren Begriffsliste hinterlegen.
+- Originale, Ausgaben und reversible Zuordnungen verbleiben im Browser. Vor Anonymisieren, Wiederherstellen und Kopieren wird die Richtlinie ungecached geladen, zusätzlich periodisch und bei Fokus. Bei Fehler keine Ausgabe; Richtlinienänderung verwirft vorherige Zuordnungen. Keine externe KI-Anbindung.
+- Standard: Geheimnisse nur innerhalb eines Laufs konsistent ersetzen, keine Rückzuordnung oder Speicherung des Geheimwerts in der Mapping-Tabelle. Die Eingabe verbleibt im RAM bis zum Löschen; das ist keine sichere Speicherlöschung. Admins können die bisherige reversible Behandlung bewusst aktivieren.
+- CIDR-Netze und zugehörige IPs werden innerhalb eines Vorgangs durch zufällige Präfix-Permutation konsistent umgebildet. Präfixlänge und Zugehörigkeit bleiben erhalten, was selbst vertrauliche Topologie offenbaren kann. Nicht als reale Adressen verwenden. Bei neuem CIDR nach vorherigen Einzel-IP-Zuordnungen ist ein neuer Vorgang erforderlich.
+- Kein DLP-System: Der Server schützt die Konfiguration, kann jedoch Browser-Manipulation, manuelles Kopieren von Originalen oder direkte externe KI-Nutzung nicht unterbinden. Für verpflichtende Datenabflusskontrolle separate verwaltete Browser-/Netzwerk-DLP nötig. Regelbasierte Erkennung bleibt überprüfungsbedürftig.

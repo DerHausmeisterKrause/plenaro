@@ -110,7 +110,7 @@ export function WorkspacePreferencesPanel({ admin, onSaved }: {
           onChange={e => setForm({ ...form, instanceName: e.target.value })}/>
         <label htmlFor="workspace-support">Supportkontakt (optional)</label>
         <input id="workspace-support" type="email" maxLength={254} value={form.supportEmail}
-          onChange={e => setForm({ ...form, supportEmail: e.target.value })} placeholder="support@beispiel.de"/>
+          onChange={e => setForm({ ...form, supportEmail: e.target.value })} placeholder="support@example.org"/>
         <label htmlFor="workspace-week">Standard-Wochenbeginn</label>
         <select id="workspace-week" value={form.defaultWeekStart} onChange={e => setForm({ ...form, defaultWeekStart: e.target.value as WorkspacePreferences['defaultWeekStart'] })}>
           <option value="monday">Montag</option><option value="sunday">Sonntag</option>

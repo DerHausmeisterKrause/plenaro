@@ -1,11 +1,12 @@
 import {describe,expect,it} from 'vitest';
 import {LocalAnonymizer} from './anonymizer';
+import {addressNumber,networkBase} from './anonymizerNetwork';
 describe('local reversible pseudonyms',()=>{
   it('round trips names, mail, domain, repeated IPv4 and IPv6 and literal terms',()=>{
     const engine=new LocalAnonymizer();
-    const text='Max Mustermann: max@example.org https://example.org/login 10.28.11.23:443 10.28.11.23 2001:db8:1234::42 Projekt Alpha';
+    const text='Max Mustermann: max@example.org https://example.org/login 198.51.100.23:443 198.51.100.23 2001:db8:1234::42 Projekt Alpha';
     const masked=engine.anonymize(text,['Projekt Alpha']);
-    for(const value of ['Max Mustermann','max@example.org','example.org','10.28.11.23','2001:db8:1234::42','Projekt Alpha'])expect(masked).not.toContain(value);
+    for(const value of ['Max Mustermann','max@example.org','example.org','198.51.100.23','2001:db8:1234::42','Projekt Alpha'])expect(masked).not.toContain(value);
     expect(masked.match(/192\.0\.2\.1/g)).toHaveLength(2);
     expect(engine.restore(masked)).toBe(text);
     expect(engine.anonymize(text,['Projekt Alpha'])).toBe(masked);
@@ -115,7 +116,7 @@ describe('extended sensitive data detection',()=>{
   it('handles CIDR, identities, paths, LDAP, bank data, addresses and configurable IDs',()=>{
     const e=new LocalAnonymizer();
     const source=[
-      'NET 10.28.0.0/16 fd00:abcd::/64','DOMAIN\\max',
+      'NET 198.18.0.0/16 fd00:abcd::/64','DOMAIN\\max',
       'C:\\Users\\max\\report.txt /home/max/report.log',
       '\\\\fileserver\\privateShare\\customerFolder\\file.txt',
       'CN=Max Müller,OU=IT-Abteilung,DC=internal,DC=example',
@@ -124,7 +125,7 @@ describe('extended sensitive data detection',()=>{
       'BIC: COBADEFFXXX','Musterstraße 12, 12345 Musterstadt'
     ].join('\n');
     const masked=e.anonymize(source,[],{ticket:true,personnel:true,customer:true,contract:true});
-    for(const value of ['10.28.0.0','fd00:abcd','DOMAIN\\max','Users\\max','/home/max/','fileserver',
+    for(const value of ['198.18.0.0','fd00:abcd','DOMAIN\\max','Users\\max','/home/max/','fileserver',
       'privateShare','customerFolder','Max Müller','IT-Abteilung','DC=internal','202612100001','123456','K-987654',
       'V-123456','DE89 3704','COBADEFFXXX','Musterstraße 12','12345 Musterstadt'])expect(masked).not.toContain(value);
     expect(masked).toContain('/16');expect(masked).toContain('/64');expect(masked).toContain('CN=');expect(masked).toContain(',OU=');
@@ -133,16 +134,16 @@ describe('extended sensitive data detection',()=>{
   });
   it('prioritizes secrets and explicit terms over name, domain and IP overlaps',()=>{
     const e=new LocalAnonymizer();
-    const source='PASSWORD=alpha@example.org\nTOKEN=10.28.11.23\nalpha@example.org\nMax Mustermann\nDie Anmeldung';
+    const source='PASSWORD=alpha@example.org\nTOKEN=198.51.100.23\nalpha@example.org\nMax Mustermann\nDie Anmeldung';
     const masked=e.anonymize(source,['Max Mustermann','Anmeldung']);
-    expect(masked).not.toContain('alpha@example.org');expect(masked).not.toContain('10.28.11.23');
+    expect(masked).not.toContain('alpha@example.org');expect(masked).not.toContain('198.51.100.23');
     expect(e.entries.find(x=>x.original==='Max Mustermann')?.kind).toBe('term');
     expect(e.entries.find(x=>x.original==='alpha@example.org')?.kind).toBe('password');
     expect(e.restore(masked)).toBe(source);
   });
   it('keeps state transactional on capacity error, handles a large log and respects switches',()=>{
     const e=new LocalAnonymizer();
-    const log='2026-12-10 12:00:00 HTTP 503 host srv-db01 PASSWORD=some-secret-123 10.28.11.23\n'.repeat(2500);
+    const log='2026-12-10 12:00:00 HTTP 503 host srv-db01 PASSWORD=some-secret-123 198.51.100.23\n'.repeat(2500);
     const masked=e.anonymize(log,[],false);
     expect(e.counts.password).toBe(2500);expect(e.counts.ipv4).toBe(2500);
     expect(masked).not.toContain('some-secret-123');expect(e.restore(masked)).toBe(log);
@@ -222,5 +223,83 @@ it('retains YAML quoted authorization and cookie delimiters and masks inline pri
   expect(masked).toContain('; foo=');
   expect(masked).toContain('privateKey='+begin);
   for(const value of ['token-123456','cookie-123456','another-cookie','fake-key-body-123'])expect(masked).not.toContain(value);
+  expect(e.restore(masked)).toBe(source);
+});
+
+describe('central policy regression cases',()=>{
+  it('masks full FQDN, bare host and dotted username consistently across contexts',()=>{
+    const e=new LocalAnonymizer();
+    const source=['host=server_01.example.org','https://server_01.example.org:443/api','ping server_01',
+      'username=demo.user','demo.user','DOMAIN\\Demo.User','/home/demo.user/file.txt'].join('\n');
+    const masked=e.anonymize(source,[],false);
+    expect(masked).not.toContain('server_01');expect(masked).not.toContain('demo.user');
+    expect(masked).toContain(':443/api');expect(e.entries.filter(x=>x.original.toLowerCase()==='demo.user')).toHaveLength(1);
+    expect(e.entries.find(x=>x.original==='demo.user')?.kind).toBe('username');
+    expect(e.restore(masked)).toBe(source);
+  });
+  it('groups configured variants including accents, abbreviations and literal pipes',()=>{
+    const e=new LocalAnonymizer();
+    const source='Beispielorganisation beispiel-organisation BO\nMüller Muller Mueller MÜLLER Mu\u0308ller\nA|B';
+    const masked=e.anonymize(source,['Beispielorganisation | Beispiel-Organisation | BO','Müller | Mueller','A\\|B'],
+      false,{groupTerms:true,accentInsensitive:true});
+    const lines=masked.split('\n');
+    expect(new Set(lines[0].split(' ')).size).toBe(1);
+    expect(new Set(lines[1].split(' ')).size).toBe(1);
+    expect(masked).not.toContain('A|B');expect(e.restore(masked)).toBe(source);
+  });
+  it('preserves HTTP error messages, versions and recognizes service desk identifier families',()=>{
+    const e=new LocalAnonymizer();
+    const technical='HTTP 502 Bad Gateway\nHTTP/1.1 503 Service Unavailable\nNginx 1.24.0 port 443\n2026-01-01 09:00:00';
+    const ids='INC001234 REQ-123456 CHG000123 RITM001234 SCTASK000123 Ticket: 202601010001 Incident-ID: 43210';
+    const masked=e.anonymize(technical+'\n'+ids,[],{ticket:true});
+    expect(masked).toContain(technical);
+    for(const id of ['INC001234','REQ-123456','CHG000123','RITM001234','SCTASK000123','202601010001','43210'])expect(masked).not.toContain(id);
+    expect(e.restore(masked)).toBe(technical+'\n'+ids);
+    expect(new LocalAnonymizer().anonymize(ids,[],false)).toBe(ids);
+  });
+  it('creates valid aligned networks and preserves membership and nested prefixes',()=>{
+    const e=new LocalAnonymizer();
+    const source='198.18.0.0/16 198.18.10.0/24 198.18.10.23 2001:db8:abcd::/48 2001:db8:abcd:1::/64 2001:db8:abcd:1::42';
+    const masked=e.anonymize(source,[],false),parts=masked.split(' ');
+    for(const [net,sub,host] of [parts.slice(0,3),parts.slice(3,6)]){
+      const [address,prefix]=net.split('/'),[subAddress,subPrefix]=sub.split('/');
+      const a=addressNumber(address),b=addressNumber(subAddress),c=addressNumber(host);
+      expect(networkBase(a.number,a.bits,Number(prefix))).toBe(a.number);
+      expect(networkBase(b.number,b.bits,Number(subPrefix))).toBe(b.number);
+      expect(networkBase(b.number,a.bits,Number(prefix))).toBe(a.number);
+      expect(networkBase(c.number,b.bits,Number(subPrefix))).toBe(b.number);
+    }
+    expect(parts[0]).toMatch(/\/16$/);expect(parts[3]).toMatch(/\/48$/);
+    expect(e.restore(masked)).toBe(source);
+    expect(e.anonymize(masked,[],false)).toBe(masked);
+  });
+  it('shares exact case-sensitive secret identity across formats, optionally discards originals',()=>{
+    const source='PASSWORD=ExampleSecret123\nAPI_KEY=ExampleSecret123\n{"token":"ExampleSecret123"}\n<secret>examplesecret123</secret>\n198.51.100.23';
+    const e=new LocalAnonymizer(),masked=e.anonymize(source,[],false,{reversibleSecrets:false});
+    const aliases=masked.match(/X-[0-9a-f]+-\d+-Z/g)!;
+    expect(aliases).toHaveLength(4);expect(new Set(aliases.slice(0,3)).size).toBe(1);
+    expect(aliases[3]).not.toBe(aliases[0]);expect(JSON.stringify(e.entries)).not.toContain('ExampleSecret123');
+    expect(e.restore(masked)).not.toContain('ExampleSecret123');
+    expect(e.restore(masked)).toContain('198.51.100.23');
+    expect(e.anonymize(masked,[],false,{reversibleSecrets:false})).toBe(masked);
+    const reversible=new LocalAnonymizer(),m=reversible.anonymize(source,[],false);
+    expect(new Set(m.match(/X-[0-9a-f]+-\d+-Z/g)!.slice(0,3)).size).toBe(1);
+    expect(reversible.restore(m)).toBe(source);
+  });
+});
+
+it('does not reclassify filenames after hyphenated Windows user aliases',()=>{
+  const e=new LocalAnonymizer(),source='C:\\Users\\demo-user\\report.txt';
+  const masked=e.anonymize(source,[],false);
+  expect(masked).toContain('\\report.txt');
+  expect(masked).not.toContain('demo-user');
+  expect(e.anonymize(masked,[],false)).toBe(masked);
+  expect(e.restore(masked)).toBe(source);
+});
+it('keeps HTTP errors but masks a real postal address elsewhere on the same line',()=>{
+  const e=new LocalAnonymizer(),source='HTTP 502 Bad Gateway; Musterstraße 12';
+  const masked=e.anonymize(source,[],false);
+  expect(masked).toContain('HTTP 502 Bad Gateway;');
+  expect(masked).not.toContain('Musterstraße 12');
   expect(e.restore(masked)).toBe(source);
 });
