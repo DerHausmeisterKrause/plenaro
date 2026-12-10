@@ -100,3 +100,22 @@ export function safeOutlookLink(value:string|null):string|null{
     ['outlook.office.com','outlook.office365.com','outlook.live.com','outlook.cloud.microsoft'].includes(u.hostname)?u.href:null;}
   catch{return null;}
 }
+
+export type OutlookPerson={name:string;email:string};
+export type OutlookSchedule={email:string;slots:string|null;organizer?:boolean};
+async function schedulingPost<T>(route:string,body:unknown,signal:AbortSignal):Promise<T>{
+  const csrf=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store',signal});
+  if(!csrf.ok)throw new Error('Sicherheitstoken nicht verfügbar.');
+  const {token}=await csrf.json() as {token:string};
+  const response=await fetch('/api/v1/graph/calendar/'+route,{method:'POST',credentials:'same-origin',cache:'no-store',signal,
+    headers:{'X-CSRF-TOKEN':token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(data?.error||'Outlook-Planungsdaten nicht verfügbar.');
+  return data as T;
+}
+export function searchOutlookPeople(query:string,signal:AbortSignal){
+  return schedulingPost<OutlookPerson[]>('people',{query},signal);
+}
+export function readOutlookAvailability(addresses:string[],start:Date,end:Date,signal:AbortSignal,includeOrganizer=false){
+  return schedulingPost<OutlookSchedule[]>('availability',{addresses,start:start.toISOString(),end:end.toISOString(),includeOrganizer},signal);
+}

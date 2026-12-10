@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {CalendarPlus,Send,X} from 'lucide-react';
 import {AppointmentError,createOutlookAppointment} from './graphApi';
+import {ParticipantInput,AvailabilityTimeline} from './OutlookScheduling';
 import {localDate} from './tasksApi';
 
 function localInput(date:Date){
@@ -87,14 +88,20 @@ export function OutlookAppointmentDialog({day,hour,minute,onClose,onCreated}:{
         <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Terminfenster schließen"><X size={20}/></button></header>
       <fieldset disabled={busy||uncertain}>
         <label>Betreff<input ref={subjectRef} value={subject} onChange={e=>setSubject(e.target.value)} required maxLength={250} placeholder="Titel hinzufügen"/></label>
-        <label>Erforderliche Teilnehmer<input value={required} onChange={e=>setRequired(e.target.value)} placeholder="E-Mail-Adressen, mit Semikolon getrennt" maxLength={12000}/></label>
-        <label>Optionale Teilnehmer<input value={optional} onChange={e=>setOptional(e.target.value)} placeholder="E-Mail-Adressen" maxLength={12000}/></label>
+        <ParticipantInput label="Erforderliche Teilnehmer" value={required} onChange={setRequired}/>
+        <ParticipantInput label="Optionale Teilnehmer" value={optional} onChange={setOptional}/>
         <p className="um-hint">Mit „Einladung senden“ verschickt Outlook die Besprechung an die eingegebenen Adressen.</p>
         <label className="outlook-check"><input type="checkbox" checked={allDay} onChange={e=>setAllDay(e.target.checked)}/> Ganztägig</label>
         <div className="outlook-appointment-row">
-          <label>Beginn<input type={allDay?'date':'datetime-local'} value={allDay?start.slice(0,10):start} onChange={e=>changeStart(allDay&&e.target.value?e.target.value+'T00:00':e.target.value)} required/></label>
-          <label>Ende<input type={allDay?'date':'datetime-local'} value={allDay?end.slice(0,10):end} onChange={e=>setEnd(allDay&&e.target.value?e.target.value+'T00:00':e.target.value)} required/></label>
+          <label>Beginndatum<input type="date" value={start.slice(0,10)} onChange={e=>changeStart(e.target.value?e.target.value+'T'+(start.slice(11)||'09:00'):'')} required/></label>
+          {!allDay&&<label>Von<input type="time" value={start.slice(11)} onChange={e=>changeStart(start.slice(0,10)+'T'+e.target.value)} required/></label>}
         </div>
+        <div className="outlook-appointment-row">
+          <label>Enddatum<input type="date" value={end.slice(0,10)} onChange={e=>setEnd(e.target.value?e.target.value+'T'+(end.slice(11)||'09:30'):'')} required/></label>
+          {!allDay&&<label>Bis<input type="time" value={end.slice(11)} onChange={e=>setEnd(end.slice(0,10)+'T'+e.target.value)} required/></label>}
+        </div>
+        <AvailabilityTimeline emails={[...addresses(required),...addresses(optional)]} day={start.slice(0,10)}
+          start={start} end={end} allDay={allDay} onSelect={date=>changeStart(localInput(date))}/>
         <label>Ort<input value={location} onChange={e=>setLocation(e.target.value)} maxLength={250} placeholder="Besprechungsraum oder Ort"/></label>
         <label className="outlook-check"><input type="checkbox" checked={teams} onChange={e=>setTeams(e.target.checked)}/> Teams-Besprechung (wenn im Microsoft-Konto verfügbar)</label>
         <div className="outlook-appointment-row">

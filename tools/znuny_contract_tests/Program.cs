@@ -2273,6 +2273,10 @@ Assert(ZnunyTicketNotifications.ArticleKind(noteArticle,77,false)=="note" &&
     ZnunyTicketNotifications.ArticleKind(noteArticle with{SenderType="customer",Channel="Email",CreatorAgentId=77},77,true)=="customer",
     "only customer messages and other-agent notes, not outgoing replies, own notes, booking/close/system articles");
     
+Assert(Plenaro.Api.Graph.OutlookAppointment.NormalizeSlots("01234",5)=="01234" &&
+    Plenaro.Api.Graph.OutlookAppointment.NormalizeSlots("000",4)==null &&
+    Plenaro.Api.Graph.OutlookAppointment.NormalizeSlots("0009",4)==null,
+    "only complete recognized availability slots are exposed; incomplete or unknown Graph data is not free");
 // Real Graph event payload without issuing any network write.
 var appointment=new Plenaro.Api.Graph.OutlookAppointment.Draft(Guid.NewGuid(),"Besprechung",
     "2026-12-10T08:30:00.000Z","2026-12-10T09:00:00.000Z",false,"Raum A","Agenda",

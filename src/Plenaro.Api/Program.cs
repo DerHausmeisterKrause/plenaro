@@ -207,6 +207,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
         options.Scope.Clear();
         options.Scope.Add("User.Read");
         options.Scope.Add("Calendars.ReadWrite");
+        options.Scope.Add("User.ReadBasic.All"); // Delegated address book for the scheduling assistant.
         // Explicit OAuth reconnect grants optional delegated mail sending
         // AND calendar writes for confirmed Homeoffice requests only.
         // Never request Mail.Send during normal Plenaro/Entra sign-in.
@@ -391,6 +392,11 @@ builder.Services.AddRateLimiter(options =>
             _=>new FixedWindowRateLimiterOptions{
                 PermitLimit=10,Window=TimeSpan.FromMinutes(5),QueueLimit=0,AutoReplenishment=true
             }));
+    options.AddPolicy("graph-scheduling",context=>RateLimitPartition.GetFixedWindowLimiter(
+        AuthenticatedRateLimitKey.For(context),
+        _=>new FixedWindowRateLimiterOptions{
+            PermitLimit=90,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true
+        }));
     options.AddPolicy("graph-event-create",context=>RateLimitPartition.GetFixedWindowLimiter(
         AuthenticatedRateLimitKey.For(context),
         _=>new FixedWindowRateLimiterOptions{

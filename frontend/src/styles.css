@@ -1402,3 +1402,26 @@ h1,h2,h3,p { margin-top: 0; }
 /* Keep the original iframe DOM nodes mounted while hiding inactive web pages. */
 .retained-web-page[hidden] { display: none !important; }
 .retained-web-page { min-width: 0; }
+
+.outlook-appointment-dialog {width:min(860px,calc(100vw - 24px));}
+.outlook-people {position:relative;min-width:0;}
+.outlook-people-results {border:1px solid var(--border);border-radius:8px;max-height:190px;overflow:auto;background:var(--surface);}
+.outlook-people-results button {display:grid;gap:2px;width:100%;text-align:left;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--border);padding:8px 12px;cursor:pointer;}
+.outlook-people-results button:hover,.outlook-people-results button:focus-visible {background:var(--border);}
+.outlook-people-results span {font-size:12px;overflow-wrap:anywhere;}
+.outlook-people-results p {padding:8px;margin:0;}
+.outlook-scheduling {display:grid;gap:8px;border:1px solid var(--border);border-radius:10px;padding:12px;min-width:0;}
+.outlook-scheduling-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.outlook-timeline-scroll {overflow-x:auto;}
+.outlook-timeline {min-width:540px;display:grid;gap:9px;}
+.outlook-axis {position:relative;height:20px;font-size:11px;}
+.outlook-axis span {position:absolute;}
+.outlook-timeline-name {font-size:12px;overflow-wrap:anywhere;margin-bottom:3px;}
+.outlook-slots {display:grid;gap:1px;height:20px;}
+.outlook-slot {min-width:0;border:0;padding:0;border-radius:1px;display:block;}
+.outlook-slot.free {background:#30965b;}
+.outlook-slot.busy {background:#c64545;}
+.outlook-slot.unknown {background:#858b95;}
+.outlook-slot.selected {box-shadow:inset 0 0 0 1px #fff,inset 0 0 0 2px #20252b;}
+button.outlook-slot {cursor:pointer;}
+button.outlook-slot:hover,button.outlook-slot:focus-visible {outline:2px solid currentColor;z-index:1;}
