@@ -2231,6 +2231,20 @@ var incomplete=Plenaro.Api.Tasks.ReportAccounting.Reconcile([],[
 Assert(incomplete.TotalSeconds==1800&&incomplete.LocalOnlyEntries==2,
     "when Znuny unavailable local confirmed journal is retained but never claimed complete");
 
+// Ticket notifications are based on sender type, native channel and creator ID.
+var noteArticle=new ZnunyReader.Article("101","Notiz","Test","","","","agent","Internal",
+    "2026-12-10 09:00:00","text/plain",Array.Empty<ZnunyReader.Attachment>(),88,0);
+Assert(ZnunyTicketNotifications.ArticleKind(noteArticle,77,false)=="note" &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle,88,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{CreatorAgentId=null},77,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{Channel="Email"},77,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{SenderType="system"},77,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{AccountedMinutes=15},77,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{Subject="TaskTool Zeitbuchung"},77,false)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle,77,true)==null &&
+    ZnunyTicketNotifications.ArticleKind(noteArticle with{SenderType="customer",Channel="Email",CreatorAgentId=77},77,true)=="customer",
+    "only customer messages and other-agent notes, not outgoing replies, own notes, booking/close/system articles");
+    
 // The WPF read-state watermark checks chronology before numeric article IDs.
 var stamp=new DateTime(2026,11,24,8,0,0,DateTimeKind.Utc);
 Assert(ZnunyArticleReadTracker.IsReliablyAfter(stamp.AddMinutes(1),"100",stamp,"101"),

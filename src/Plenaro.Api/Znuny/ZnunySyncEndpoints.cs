@@ -456,6 +456,7 @@ public static class ZnunySyncEndpoints
             return await cmd.ExecuteScalarAsync(ct) is null?Results.Forbid():Results.NoContent();
         });
 
+        ZnunyTicketNotifications.Map(reader);
         ZnunyTicketPlanningEndpoints.Map(reader);
         ZnunyTicketDetailEndpoints.Map(reader);
         ZnunyTicketRemoteEndpoints.Map(reader);

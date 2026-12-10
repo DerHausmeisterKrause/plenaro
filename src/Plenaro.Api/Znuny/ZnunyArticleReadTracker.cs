@@ -173,6 +173,19 @@ public static class ZnunyArticleReadTracker
                 head = new Position(rows.GetString(0),
                     rows.IsDBNull(1) ? null : rows.GetDateTime(1));
         }
+        // A separate inbox only receives new customer messages and qualifying
+        // notes for CURRENT owners/responsible agents. The general article
+        // read state above remains available to authorized ticket viewers.
+        if(head is not null)
+        {
+            foreach(var article in fetched.Where(a=>a.Id.Length is > 0 and <= 80)
+                .DistinctBy(a=>a.Id,StringComparer.Ordinal).Take(500))
+            {
+                if(!IsReliablyAfter(ParseCreated(article.Created),article.Id,
+                    head.CreatedAt,head.Id))continue;
+                await ZnunyTicketNotifications.ObserveArticleAsync(db,tx,ticketId,article,ct);
+            }
+        }
         if (head is null || IsReliablyAfter(newest.CreatedAt,newest.Id,
             head.CreatedAt,head.Id))
         {
@@ -215,6 +228,9 @@ public static class ZnunyArticleReadTracker
     {
         await using var cmd = new NpgsqlCommand("""
             UPDATE znuny_ticket_article_read_state SET read_at=now()
+            WHERE user_id=@user AND ticket_id=@ticket
+              AND article_id=@article AND read_at IS NULL;
+            UPDATE znuny_ticket_notifications SET read_at=now()
             WHERE user_id=@user AND ticket_id=@ticket
               AND article_id=@article AND read_at IS NULL
             """, db);

@@ -6,7 +6,7 @@ import {
   listReminders, markReminderRead, reminderKey, shouldShowBrowserAlert,
   type TaskReminder,
 } from './notificationApi';
-import { getUnreadTickets, ticketReadEvent, type CachedTicket } from './znunySyncApi';
+import { getTicketNotifications, readTicketAssignments, ticketReadEvent, type TicketNotification } from './znunySyncApi';
 
 const browserKey = (id: string) => 'plenaro-browser-notifications:' + id;
 const promptKey = (id: string) => 'plenaro-notification-prompt:' + id;
@@ -39,7 +39,7 @@ export function NotificationCenter({ userId }: { userId: string }) {
   const navigate=useNavigate();
   const [opened, setOpened] = useState(false);
   const [items, setItems] = useState<TaskReminder[]>([]);
-  const [tickets,setTickets]=useState<CachedTicket[]>([]);
+  const [tickets,setTickets]=useState<TicketNotification[]>([]);
   const [error, setError] = useState('');
   const [ticketError,setTicketError]=useState('');
   const [permissionError,setPermissionError]=useState('');
@@ -150,21 +150,24 @@ export function NotificationCenter({ userId }: { userId: string }) {
       do {
         ticketQueued.current=false;
         try{
-          const current=(await getUnreadTickets()).filter(t=>!!t.unreadArticleCount);
+          const current=(await getTicketNotifications()).filter(t=>t.unreadArticleCount>0||t.assignmentIds.length>0);
           if(!mounted.current||generation!==ticketGeneration.current)return;
           // If a read happened during the request, fetch the confirmed state
           // instead of flashing a stale badge or replaying a read article.
           if(ticketQueued.current)continue;
           setTickets(current);setTicketError('');
           for(const ticket of current){
-            const keys=(ticket.unreadArticleIds??[]).map(id=>articleKey(userId,ticket.ticketId,id))
-              .filter(key=>!seen(key));
-            if(!keys.length)continue;
+            const messageKeys=ticket.unreadArticleIds.map(id=>articleKey(userId,ticket.ticketId,id)).filter(key=>!seen(key));
+            const assignmentKeys=ticket.assignmentIds.map(id=>articleKey(userId,ticket.ticketId,'assignment-'+id)).filter(key=>!seen(key));
             // Do not put potentially confidential ticket titles into OS banners.
-            if(alertBrowser('Plenaro · Neue Ticket-Nachricht',
-              'Ticket #'+(ticket.ticketNumber||ticket.ticketId)+' · '+keys.length+' neu',
+            if(assignmentKeys.length&&alertBrowser('Plenaro · Ticket zugewiesen',
+              'Ticket #'+(ticket.ticketNumber||ticket.ticketId),
+              'plenaro-assignment:'+userId+':'+ticket.ticketId,ticketPath(ticket.ticketId)))
+              assignmentKeys.forEach(markShown);
+            if(messageKeys.length&&alertBrowser('Plenaro · Neue Ticket-Nachricht',
+              'Ticket #'+(ticket.ticketNumber||ticket.ticketId)+' · '+messageKeys.length+' neu',
               'plenaro-ticket:'+userId+':'+ticket.ticketId,ticketPath(ticket.ticketId)))
-              keys.forEach(markShown);
+              messageKeys.forEach(markShown);
           }
         }catch(e){
           if(mounted.current&&generation===ticketGeneration.current)
@@ -224,6 +227,11 @@ export function NotificationCenter({ userId }: { userId: string }) {
     rememberPrompt(userId);
     setBrowserEnabled(false);setPrompt(false);setPermissionError('');
   }
+  async function acknowledgeAssignment(ticket:TicketNotification){
+    try{
+      await readTicketAssignments(ticket.ticketId,ticket.assignmentIds);
+    }catch(e){if(mounted.current)setTicketError(e instanceof Error?e.message:'Zuweisung konnte nicht quittiert werden.');}
+  }
   async function acknowledge(item:TaskReminder){
     const key=reminderKey(userId,item);
     if(processing)return;
@@ -269,15 +277,16 @@ export function NotificationCenter({ userId }: { userId: string }) {
       {error&&<p className="um-feedback failure" role="alert">{error}</p>}
       {ticketError&&<p className="um-feedback failure" role="alert">{ticketError}</p>}
       {permissionError&&<p className="um-feedback failure" role="alert">{permissionError}</p>}
-      <p className="um-hint">Neue Ticket-Nachrichten und Erinnerungen, während Plenaro geöffnet ist.</p>
+      <p className="um-hint">Neue Kundennachrichten, Notizen anderer Agenten und Zuweisungen deiner Tickets sowie Erinnerungen, während Plenaro geöffnet ist.</p>
       {count===0?<p className="plenaro-notification-empty">Keine ungelesenen Benachrichtigungen.</p>:
         <div className="plenaro-notification-list">
           {tickets.map(ticket=><Link key={ticket.ticketId} to={ticketPath(ticket.ticketId)}
             className="plenaro-notification-item plenaro-ticket-notification"
-            onClick={()=>setOpened(false)}>
-            <span className="eyebrow">Neue Nachricht im Ticket #{ticket.ticketNumber||ticket.ticketId}</span>
+            onClick={()=>{setOpened(false);if(ticket.assignmentIds.length)void acknowledgeAssignment(ticket);}}>
+            <span className="eyebrow">{ticket.assignmentIds.length?'Ticket zugewiesen #':'Neue Nachricht im Ticket #'}{ticket.ticketNumber||ticket.ticketId}</span>
             <strong>{ticket.title||'Ticket '+ticket.ticketId}</strong>
-            <small>{ticket.unreadArticleCount} ungelesen · Ticket öffnen</small>
+            {ticket.assignmentIds.length>0&&<small>Als Besitzer oder Verantwortlicher zugewiesen</small>}
+            {ticket.unreadArticleCount>0&&<small>{ticket.unreadArticleCount} ungelesen · Ticket öffnen</small>}
           </Link>)}
           {items.map(item=><article key={reminderKey(userId,item)} className="plenaro-notification-item">
             <span className="eyebrow">{label(item)}</span>

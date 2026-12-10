@@ -167,6 +167,12 @@ beforeEach(() => {
     if (path === '/api/v1/znuny/tickets/status') return {
       ok:true,status:200,json:async()=>({...candidateAccess}),
     };
+    if (path==='/api/v1/znuny/ticket-notifications') return {
+      ok:true,status:200,json:async()=>Object.values(ticketFixture).flat()
+        .filter(t=>!!t.unreadArticleCount).map(t=>({...t,
+          unreadArticleIds:t.ticketId==='77'?[...unreadArticleIdsFixture]:['99'],
+          assignmentIds:[],notificationKinds:['customer']})),
+    };
     if (path==='/api/v1/znuny/tickets?view=unread') return {
       ok:true,status:200,json:async()=>Object.values(ticketFixture).flat()
         .filter(t=>!!t.unreadArticleCount).map(t=>({...t,

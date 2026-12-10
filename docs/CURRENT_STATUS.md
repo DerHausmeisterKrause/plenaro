@@ -1,3 +1,13 @@
+## 10.12.2026 – Phase 7/7: Persönliche Ticketbenachrichtigungen
+
+- [x] WPF-Benachrichtigungsreferenz, Znuny 7.3.8 TicketGet und bestehende zentrale Artikel-/Zuordnungssynchronisierung geprüft.
+- [x] Eigene lokale Benachrichtigungs-Inbox für aktuelle Besitzer/Verantwortliche; Kundennachrichten, Notizen anderer Agenten und neue Rollen-Zuweisungen. Keine eigenen Notizen, Agenten-E-Mails, Systemartikel, Zeitbuchungsnotizen oder reine Status-/Zeitänderungen. Unbekannte Agentenautoren werden nicht gemeldet.
+- [x] Zuweisungen aus bestätigten lokalen Writes und zentralem Cache; keine historischen Erstimport-Benachrichtigungen. Keine zusätzlichen Znuny-Requests oder Queue-Probes. Bestehende Aufgaben-Reminder und allgemeiner Artikel-Lesestatus bleiben separat erhalten.
+- [x] Migration 0038, Regressionstests zur Artikelklassifikation und angepasster Glocken-Test.
+- [ ] CI, produktive Artikelmetadaten und Zuordnungstest. Zwischen zwei Syncs verlorene Änderungen können nicht rekonstruiert werden. Notizen mit Zeitbuchung und Notizen in geschlossenen Tickets werden vorsichtshalber nicht gemeldet; Kundennachrichten weiterhin schon.
+
+---
+
 ## 09.12.2026 – Phase 7/7: Native Znuny-Auswahlfelder in Ticketaktionen
 
 - [x] Alte WPF-Ticketansicht und Znuny 7.3.8 Core.UI.InputFields / Core.AJAX sowie Move-/Compose-Formulare geprüft.
