@@ -9,6 +9,7 @@ using static Plenaro.Api.Znuny.ZnunyEndpoints;
 
 if(Environment.GetEnvironmentVariable("PLENARO_TEST_CACHE_CONNECTION") is {Length:>0} cacheConnection){
     await ReadCacheDatabaseTest.RunAsync(cacheConnection);
+    await TicketNotificationDatabaseTest.RunAsync(cacheConnection);
     return;
 }
 

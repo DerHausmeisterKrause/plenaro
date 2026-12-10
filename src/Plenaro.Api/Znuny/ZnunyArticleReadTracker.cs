@@ -95,6 +95,15 @@ public static class ZnunyArticleReadTracker
             await guard.ExecuteNonQueryAsync(ct);
         }
 
+        // Stabilize cached ownership until article events have been saved.
+        // Assignment updates wait, then retire notifications for former owners.
+        await using(var lockTicket=new NpgsqlCommand(
+            "SELECT ticket_id FROM znuny_cached_tickets WHERE ticket_id=@ticket FOR SHARE",db,tx))
+        {
+            lockTicket.Parameters.AddWithValue("ticket",ticketId);
+            if(await lockTicket.ExecuteScalarAsync(ct) is null)return;
+        }
+
         // A person's FIRST reliable fetch is their baseline, not a flood of
         // historical unread mail. Existing subscribers are reconciled below.
         if (currentUser is Guid user)
@@ -226,6 +235,12 @@ public static class ZnunyArticleReadTracker
     public static async Task MarkReadAsync(NpgsqlConnection db, Guid userId,
         string ticketId, string articleId, CancellationToken ct)
     {
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await using(var guard=new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(24024,hashtext(@ticket))",db,tx)){
+            guard.Parameters.AddWithValue("ticket",ticketId);
+            await guard.ExecuteNonQueryAsync(ct);
+        }
         await using var cmd = new NpgsqlCommand("""
             UPDATE znuny_ticket_article_read_state SET read_at=now()
             WHERE user_id=@user AND ticket_id=@ticket
@@ -233,10 +248,11 @@ public static class ZnunyArticleReadTracker
             UPDATE znuny_ticket_notifications SET read_at=now()
             WHERE user_id=@user AND ticket_id=@ticket
               AND article_id=@article AND read_at IS NULL
-            """, db);
+            """, db,tx);
         cmd.Parameters.AddWithValue("user", userId);
         cmd.Parameters.AddWithValue("ticket", ticketId);
         cmd.Parameters.AddWithValue("article", articleId);
         await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
     }
 }

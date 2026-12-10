@@ -97,14 +97,14 @@ export function NotificationCenter({ userId }: { userId: string }) {
     shown.current.add(key);
     try { window.localStorage.setItem(key,'true'); } catch { /* memory fallback */ }
   }
-  const alertBrowser=useCallback((title:string,body:string,tag:string,path:string)=>{
+  const alertBrowser=useCallback((title:string,body:string,tag:string,path:string,onOpen?:()=>void)=>{
     if(!browserEnabled || !hasPermission())return false;
     try {
       const ctx=audio.current;
       const soundReady=ctx?.state==='running';
       const notice=new Notification(title,{body,tag,...(soundReady?{silent:true}:{})});
       notice.onclick=()=>{
-        window.focus();navigate(path);notice.close();
+        window.focus();navigate(path);notice.close();onOpen?.();
       };
       if(soundReady && ctx){
         try {
@@ -162,7 +162,9 @@ export function NotificationCenter({ userId }: { userId: string }) {
             // Do not put potentially confidential ticket titles into OS banners.
             if(assignmentKeys.length&&alertBrowser('Plenaro · Ticket zugewiesen',
               'Ticket #'+(ticket.ticketNumber||ticket.ticketId),
-              'plenaro-assignment:'+userId+':'+ticket.ticketId,ticketPath(ticket.ticketId)))
+              'plenaro-assignment:'+userId+':'+ticket.ticketId,ticketPath(ticket.ticketId),
+              ()=>{void readTicketAssignments(ticket.ticketId,ticket.assignmentIds)
+                .catch(()=>{if(mounted.current)setTicketError('Zuweisung konnte nicht quittiert werden.');});})))
               assignmentKeys.forEach(markShown);
             if(messageKeys.length&&alertBrowser('Plenaro · Neue Ticket-Nachricht',
               'Ticket #'+(ticket.ticketNumber||ticket.ticketId)+' · '+messageKeys.length+' neu',
