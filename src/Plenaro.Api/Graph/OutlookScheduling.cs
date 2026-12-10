@@ -12,7 +12,7 @@ namespace Plenaro.Api.Graph;
 public static partial class OutlookAppointment
 {
     public sealed record DirectoryQuery(string? Query);
-    public sealed record ScheduleQuery(string[]? Addresses, DateTimeOffset Start, DateTimeOffset End);
+    public sealed record ScheduleQuery(string[]? Addresses, DateTimeOffset Start, DateTimeOffset End, bool IncludeOrganizer=false);
     private static string ReadString(JsonElement item,string key)=>
         item.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.String?value.GetString()??"":"";
 
@@ -63,7 +63,7 @@ public static partial class OutlookAppointment
             var user=await SchedulingUser(http,users,entra);
             if(user is null)return Results.Unauthorized();
             var duration=input.End-input.Start;
-            if(input.Addresses is not {Length:>0 and <=20}||input.Addresses.Any(x=>!ValidAddress(x))||
+            if(input.Addresses is not {Length:>0 and <=19}||input.Addresses.Any(x=>!ValidAddress(x))||
                 duration.TotalHours<23||duration.TotalHours>25||duration.TotalMinutes%15!=0||
                 input.Start.Year<2000||input.End.Year>2100)
                 return Results.BadRequest();
@@ -71,9 +71,22 @@ public static partial class OutlookAppointment
             var count=(int)duration.TotalMinutes/15;
             try{
                 var token=await tokens.PrepareTokenAsync(user.Id,ct);
+                string? organizer=null;
+                if(input.IncludeOrganizer){
+                    using var me=new HttpRequestMessage(HttpMethod.Get,"https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName");
+                    me.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+                    using var meResponse=await clients.CreateClient("Plenaro.Graph").SendAsync(me,ct);
+                    if(meResponse.IsSuccessStatusCode){
+                        using var profile=await JsonDocument.ParseAsync(await meResponse.Content.ReadAsStreamAsync(ct),cancellationToken:ct);
+                        var mail=ReadString(profile.RootElement,"mail");
+                        if(!ValidAddress(mail))mail=ReadString(profile.RootElement,"userPrincipalName");
+                        if(ValidAddress(mail))organizer=mail;
+                    }
+                }
+                var requested=organizer is null?emails:emails.Append(organizer).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 string Stamp(DateTimeOffset d)=>d.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture);
                 using var req=new HttpRequestMessage(HttpMethod.Post,"https://graph.microsoft.com/v1.0/me/calendar/getSchedule"){
-                    Content=JsonContent.Create(new{schedules=emails,
+                    Content=JsonContent.Create(new{schedules=requested,
                         startTime=new{dateTime=Stamp(input.Start),timeZone="UTC"},
                         endTime=new{dateTime=Stamp(input.End),timeZone="UTC"},availabilityViewInterval=15})
                 };
@@ -83,13 +96,16 @@ public static partial class OutlookAppointment
                 using var body=await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct),cancellationToken:ct);
                 var rows=body.RootElement.GetProperty("value").EnumerateArray().ToArray();
                 // Only return free/busy slots, never event details or working-hours metadata.
-                return Results.Ok(emails.Select(email=>{
+                string? GetSlots(string email){
                     var row=rows.FirstOrDefault(x=>ReadString(x,"scheduleId").Equals(email,StringComparison.OrdinalIgnoreCase));
                     var slots=row.ValueKind==JsonValueKind.Object&&
                         (!row.TryGetProperty("error",out var error)||error.ValueKind==JsonValueKind.Null)
                         ? NormalizeSlots(ReadString(row,"availabilityView"),count):null;
-                    return new{email,slots};
-                }).ToArray());
+                    return slots;
+                }
+                var result=emails.Select(email=>new{email,slots=GetSlots(email),organizer=false}).ToList();
+                if(input.IncludeOrganizer)result.Insert(0,new{email=organizer??"",slots=organizer is null?null:GetSlots(organizer),organizer=true});
+                return Results.Ok(result);
             }catch(HomeOfficeCalendarService.CalendarFailure e){return Error(e.Message,409,"consent-required");}
             catch(Exception e) when(e is HttpRequestException or JsonException or IOException or TaskCanceledException or KeyNotFoundException or InvalidOperationException){
                 return Error("Kalenderverfügbarkeit momentan nicht abrufbar.",502,"schedule-unavailable");
